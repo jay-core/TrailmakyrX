@@ -88,7 +88,7 @@
 
 ### 4.2 The 24 binding requirements
 Every SB requirement has a row in `ui-impact.tsv`. Four points from the full reading:
-- **SB-010:** the client reuses the LSP framing of `src/main/lsp.ts`, but not its stop. `lsp.ts:239` sends the terminate signal once and never kills (TEST-SUITE P3.P.4), while the `skyflowx` client must end its child within Tq = 5 s (P3.P.1/2). That is prerequisite B2.
+- **SB-010:** the client reuses the LSP framing of `src/main/lsp.ts`, but not its stop. `stop()` (`lsp.ts:237–248`) sends the terminate signal once (line 244), drops its exit listener and never kills (TEST-SUITE P3.P.4), while the `skyflowx` client must end its child within Tq = 5 s (P3.P.1/2). That is prerequisite B2.
 - **SB-040:** `src/main/datadir.ts:57` DATA_SUBDIRS gains `skyflowx`, and TEST-SUITE P6 M7 then measures it. The project key is `sha1(root)` truncated to 12 characters, the key already used for the compile database (`lsp.ts:103`) (Q1).
 - **SB-130:** overridden by U6.
 - **SB-240:** the join key is settled by reading. A Run row's `key` is `${uri}#${selectionRange.start.line}` (`src/renderer/lib/flow.ts:39`). A SkyFlowX function lands on a row when `skyflowx` reports the file and the 0-based line of the function's name. Functions made by macros and templates need the spelling location; this is tested on ThreadX before it is relied on.
@@ -155,11 +155,11 @@ Every release obeys these rules:
 | A2 | Mock-ups | PNGs: tab and button states; the ink and colour of the five states (4.4); metro, grid and card with findings; results page; report in dark and in light print | approves or corrects each | 1 day |
 | A3 | Test-suite additions | F45, a SkyFlowX finding fact; `skyflowx` as a P3.P child kind with W, D and R instances; the approved SkyFlowX mock-ups in the P5 contract; an Init-with-SkyFlowX action once per round in Table P6-1 (Q13); `cargo test` in the P4 tool list | approves the text (TEST-SUITE §8) | 1 day |
 
-### B. Prerequisite fixes in SkyCodeX (half a day to a day each; 1.2.x patches; all four chosen, Q14)
+### B. Prerequisite fixes in SkyCodeX (half a day to a day each; 1.2.x patches; chosen in Q14; B1 found already fixed on 2026-11-21)
 | # | Fix | Why first |
 |---|---|---|
-| B1 | `release.yml`: `continue-on-error: true` on `npm test` (line 49) lets failing tests ship (P4.C.1, S1) | every SkyFlowX test drop relies on failing tests stopping a release |
-| B2 | the child stop sends TERM once and never KILL (`src/main/lsp.ts:239`, P3.P.4) | the `skyflowx` client reuses this path |
+| B1 | **already fixed, nothing to do:** `release.yml` has no `continue-on-error` (checked 2026-11-21); fix G1 landed in c2657f4 with the guard test `src/tests/release.test.ts`. The plan first quoted TEST-SUITE P4.C.1, written before that fix | every SkyFlowX test drop relies on failing tests stopping a release |
+| B2 | the child stop sends TERM once and never KILL (`src/main/lsp.ts` `stop()`, lines 237–248, the signal at 244; P3.P.4) | the `skyflowx` client reuses this path |
 | B3 | a 'pair' finding is labelled "result unused" (`src/shared/flowseq.ts:421`) | SkyFlowX labels go beside it; check docs/UI-INVENTORY.md first in case it is already listed |
 | B4 | the grid's "cross a file" percentage rounds 199/200 to 100% (GridView.tsx:314) | one percentage rule for the whole app: never 100% unless nothing is open (CM-018/500) |
 
@@ -271,7 +271,7 @@ Validation projects: ThreadX and RTEMS, fetched per run and deleted after testin
 | 11 | Release gate item 5 | taken from VER-016 |
 | 12 | Progress | the SkyFlowX tab only; load bar unchanged |
 | 13 | Table P6-1 | an Init-with-SkyFlowX action once per round |
-| 14 | Prerequisite fixes | B1–B4, all four |
+| 14 | Prerequisite fixes | B1–B4 chosen; B1 was found already fixed (c2657f4), so B2–B4 remain |
 | 15 | First targets | MISRA C:2023; DO-178C Level A; masking MC/DC; identical results on macOS arm64, Windows x64, Linux x64; fixed priority on one core; SkyCodeX's own report layout; no file-13 analysis before R5; host Clang until the user supplies `targets.csv`; ThreadX and RTEMS as validation projects |
 | 16 | First qualified workflow | S2 rules, S9 coverage, S7 semantics |
 | 17 | Independence (VER-090) | deferred and recorded as an open gap; no independence claim until a second person or a qualified tool is named |
