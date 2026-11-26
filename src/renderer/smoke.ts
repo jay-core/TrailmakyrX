@@ -344,6 +344,17 @@ export async function runSmoke() {
     try { localStorage.removeItem('litho.preview.split'); } catch {  }
     await api.settings.set('preview.include_std', true);
     report.tabsBefore = document.querySelectorAll('.hdr .tab').length;
+    {
+      const oc = document.querySelector('.pivot .opencount') as HTMLButtonElement | null, fb = [...document.querySelectorAll('.pivot > button')].find((b) => b.textContent === 'folder');
+      oc?.click();
+      await sleep(200);
+      await shot('9b-open-list');
+      const tb = document.querySelector('.srcs .tab button'), sr = document.querySelector('.pivot .srcs');
+      report.tabStrip = { count: oc?.textContent ?? null, listed: document.querySelectorAll('.openlist button').length, gapAfterFolder: fb && oc ? Math.round(oc.getBoundingClientRect().left - fb.getBoundingClientRect().right) : null, srcFont: tb ? getComputedStyle(tb).fontSize : null, topLine: sr ? getComputedStyle(sr).borderTopWidth : null };
+      oc?.click();
+      await sleep(200);
+      (report.tabStrip as Record<string, unknown>).closed = !document.querySelector('.openlist');
+    }
     const ask = window.confirm;
     window.confirm = () => true;
     (document.querySelector('.hdr .tab:last-child .tabx') as HTMLButtonElement | null)?.click();
