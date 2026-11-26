@@ -682,7 +682,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
                               <Show when={cellMarks().get(key)}>{(mk2) => <em class="gm" title={mk2().title}>{mk2().text}</em>}</Show>
                             </>}>
                               <For each={l()}>{(it) => { const cl = callLine(it); return (
-                                <div class="gstep" data-it={it} style={{ height: `${lay().stepH}px` }} classList={{ now: curAt() === it, dn: it < curAt() }} title={`step ${it + 1} · click to go there`} onClick={(e) => { e.stopPropagation(); go(it); }}>
+                                <div class="gstep" data-it={it} style={{ height: `${lay().stepH}px` }} classList={{ now: curAt() === it, dn: it < curAt() }} title={`step ${it + 1} · click to ${curAt() === it ? 'close' : 'go there'}`} onClick={(e) => { e.stopPropagation(); if (curAt() === it) choose(c.key, r.key); else go(it); }}>
                                   <i>step {it + 1}</i><code title={cl.code}>{cl.code}</code><small>:{cl.line}</small>
                                 </div>
                               ); }}</For>

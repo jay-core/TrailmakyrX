@@ -297,8 +297,12 @@ export async function runSmoke() {
       const want = Number(/step (\d+)/.exec(last?.textContent ?? '')?.[1] ?? 0);
       last?.click();
       await sleep(700);
-      report.gridStepGo = { want, now: Number(document.querySelector('.sprev .pstep b')?.textContent ?? 0), header: document.querySelector('.ghd')?.textContent ?? null };
-      (document.querySelector('.gview') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      report.gridStepGo = { want, now: Number(document.querySelector('.sprev .pstep b')?.textContent ?? 0), header: document.querySelector('.ghd')?.textContent ?? null, open: !!document.querySelector('.gview .gcell.pk') };
+      (document.querySelector('.gview .gcell.pk .gstep.now') as HTMLElement | null)?.click();
+      await sleep(500);
+      const stillOpen = !!document.querySelector('.gview .gcell.pk');
+      report.gridStepClose = { open: stillOpen, now: Number(document.querySelector('.sprev .pstep b')?.textContent ?? 0) };
+      if (stillOpen) (document.querySelector('.gview') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await sleep(300);
     }
     setPage('editor');
