@@ -15,11 +15,12 @@ import { hlLine } from '../lib/hlcode';
 import StepPreview, { openStep, StepSplit, junctionPick, setJunctionPick, junctionNav } from './StepPreview';
 import Magnifier from './Magnifier';
 import LoadBar from './LoadBar';
+import Lane, { Pop } from './Lane';
 import SettingChip from './SettingChip';
 import CompareChip from './CompareChip';
 import { junctionsOf, junctionWords, Junction } from '../../shared/junctions';
 import { hwheel } from '../lib/hwheel';
-import { styleOf, textWidthIn, fitInWindow } from '../lib/measure';
+import { styleOf, textWidthIn } from '../lib/measure';
 import { load, keep, runKey, notesByItem, changedItems, setNote } from '../lib/runmarks';
 
 type CodeBlockJ = { owner: number; lines: { n: number; depth: number; text: string; jn?: Junction }[] };
@@ -115,6 +116,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   }
   const found = createMemo(() => (S() ? findings(S()!.run) : []));
   const [foundOpen, setFoundOpen] = createSignal(false);
+  let foundEl: HTMLSpanElement | undefined, shareEl: HTMLSpanElement | undefined;
   const exitsAt = (it: number): Exit[] => { const s = S(); return s ? earlyExits(s.run, s.items[it]) : []; };
   const leaving = createMemo(() => { const s = S(); return s ? leavingCount(s.run) : 0; });
   const exitWords = (x: Exit) => `${x.when.length ? `${x.when[x.when.length - 1]} → ` : ''}${x.kind === 'noreturn' ? `${x.callee} — never returns` : x.text}`;
@@ -754,7 +756,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   return (
     <div class="body" style={{ height: '100%' }}>
       <div class="pane" style={{ flex: 1 }}>
-        <div class="ph wrap" style={{ padding: '0 22px' }}>
+        <Lane class="mlane2">
           <Show when={header()} fallback={<span>{runStatus() || status()}</span>}>
             <span class="seqk"><i class="selmk" />{junctionPick() ? `junction · ${basename(junctionPick()!.file)}:${junctionPick()!.line + 1}` : header()!.k}</span>
             <Show when={header()!.loop}><span class="seqloop" title={header()!.loopFull}>{header()!.loop}</span></Show>
@@ -770,20 +772,23 @@ export default function Sequence(props: { switcher: JSX.Element }) {
             <Show when={rippleNote()}><span class="seqchg" title={rippleNote()!.full}>{rippleNote()!.text}</span></Show>
           </Show>
           <LoadBar />
-          <span class="grow" />
           <Show when={header() && runStatus()}><span class="sub">{runStatus()}</span></Show>
+        </Lane>
+        <Lane class="mlane3">
+          <span class="lk">tools</span>
+          {props.switcher}
           <Show when={found().length}>
-            <span class="sfnd">
+            <span class="sfnd" ref={foundEl}>
               <button class="chip" classList={{ on: foundOpen() }} title="what the code shows without running it: results thrown away, state two threads touch without a lock, locks, memory and files left open at a way out" onClick={() => setFoundOpen(!foundOpen())}>{found().length} finding{found().length > 1 ? 's' : ''}</button>
               <Show when={foundOpen()}>
-                <div class="sfndl" ref={(el) => fitInWindow(el)}
+                <Pop anchor={foundEl} side="right" gap={6} class="sfndl"
                   onKeyDown={(e) => { if (e.key === 'Escape') { setFoundOpen(false); canvas.focus(); } }}>
                   <For each={found()}>{(f) => (
                     <button classList={{ race: f.kind === 'race' || f.kind === 'pair' }} onClick={() => { setFoundOpen(false); const it = S()!.itemOf[f.rows[0]]; if (it >= 0) go({ jump: it }); canvas.focus(); }}>
                       <span class="g">{f.grade === 'proved' ? 'proved' : 'possible'}</span><span>{f.text}</span>
                     </button>
                   )}</For>
-                </div>
+                </Pop>
               </Show>
             </span>
           </Show>
@@ -793,17 +798,16 @@ export default function Sequence(props: { switcher: JSX.Element }) {
           <button class="chip" classList={{ on: aroundOn() }} aria-pressed={aroundOn()} title="around the step: its callers and two levels of calls in full, every other call folded to one row (A)" onClick={() => { toggleAround(); canvas.focus(); }}>around</button>
           <button class="chip" classList={{ on: detailAll() !== 'calls' || detailFn().size > 0 }} title="how much code to show between calls: calls only, with decisions, or all code (⇧D everywhere, D for the current function)" onClick={() => { cycleDetail(true); canvas.focus(); }}>{detailAll() === 'calls' ? 'calls' : detailAll() === 'decisions' ? 'decisions' : 'all code'}</button>
           <Show when={tour()}><span class="sub">tour · Esc stops</span></Show>
-          {props.switcher}
-          <span class="shr">
+          <span class="shr" ref={shareEl}>
             <button class="chip" classList={{ on: share() }} title="copy a link to this walk, or save it as a walkthrough" onClick={() => setShare(!share())}>share</button>
             <Show when={share()}>
-              <div class="smenu">
+              <Pop anchor={shareEl} side="right" gap={6} class="smenu">
                 <button title="copy a link to this walk" onClick={copyLink}>copy a link to this walk</button>
                 <button title="save a walkthrough (.md)" onClick={saveWalkthrough}>save a walkthrough (.md)</button>
-              </div>
+              </Pop>
             </Show>
           </span>
-        </div>
+        </Lane>
         <div class="seqv" classList={{ metro: true, still: reduce(), onpath: !!path(), waysout: waysOut(), following: !!followed(), jpick: !!junctionPick() }} style={{ '--sky-h': `${skyOn() ? skyH() : 0}px`, '--spine': `${SPINE}px`, '--fno-w': `${fnoW()}px` }} ref={canvas} tabindex="0" role="application" aria-label="the run, one step per row"
           onKeyDown={onKey} onWheel={(e) => { e.preventDefault(); setManual(manual() + e.deltaY); setPeek(null); }}>
           <Show when={S() && geom()} fallback={<div class="empty" style={{ position: 'absolute', inset: 0 }}>{waitingText()}</div>}>

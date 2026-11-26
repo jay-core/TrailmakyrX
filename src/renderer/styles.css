@@ -66,14 +66,16 @@ input, select { font: inherit; color: var(--bright); }
 .pivot button.opencount { font: 300 11px var(--ui); letter-spacing: 0; color: var(--dim); border: 1px solid var(--gut); border-radius: 3px; padding: 1px 6px; margin: 0 10px 0 12px; align-self: center; flex: none; }
 .pivot button.opencount:hover, .pivot button.opencount.on { color: var(--bright); border-color: var(--dim); }
 .pivot .srcs { display: flex; align-items: baseline; gap: 22px; font-size: 20px; border-top: 1px solid var(--ghost); padding-top: 4px; flex: none; }
-.lane { position: relative; min-width: 0; }
+.lane { min-width: 0; }
+.lane-box { position: relative; min-width: 0; }
 .lane-in { display: flex; align-items: center; gap: 12px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.lane-in > * { flex: none; }
 .lane-in::-webkit-scrollbar { display: none; }
-.lane-go { position: absolute; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; display: none; align-items: center; justify-content: center; font: 300 13px var(--ui); color: var(--dim); background: var(--pop); border: 1px solid var(--gut); border-radius: 3px; opacity: 0; transition: opacity .15s; }
+.lane-go { position: absolute; top: 50%; width: 18px; height: 18px; margin-top: -9px; padding: 0; box-sizing: border-box; display: none; color: var(--dim); background: var(--pop); border: 1px solid var(--gut); border-radius: 3px; opacity: 0; pointer-events: none; transition: opacity .15s; }
 .lane-go.back { left: 0; } .lane-go.fwd { right: 0; }
-.lane.before .lane-go.back, .lane.after .lane-go.fwd { display: flex; }
-.lane-go { pointer-events: none; }
+.lane.before .lane-go.back, .lane.after .lane-go.fwd { display: block; }
 .lane:hover .lane-go { opacity: 1; pointer-events: auto; }
+.lane-go svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .lane-go:hover { color: var(--bright); border-color: var(--dim); }
 .flowv { height: 100%; display: flex; flex-direction: column; }
 .flowb { flex: 1; min-height: 0; }
@@ -788,14 +790,16 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: #e
 
 .gview { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
 .ghd { min-width: 0; font: 300 17px var(--ui); color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gtop { display: flex; align-items: center; gap: 16px; padding: 8px 22px 3px; font: 300 12px var(--ui); color: var(--dim); flex: none; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.gtop > :not(.grow) { flex: none; }
+.lane.gtop { flex: none; padding: 8px 22px 3px; font: 300 12px var(--ui); color: var(--dim); }
+.gtop .lane-in { gap: 16px; }
 .gtop b { font: 500 13px var(--mono); color: #e3e6df; margin-right: 5px; } .gtop .xf b { color: #e0a060; } .gtop .mc b { font-weight: 400; color: var(--bright); margin: 0; }
-.gkey { display: flex; align-items: center; gap: 6px; padding: 3px 22px 8px; font: 300 11.5px var(--ui); color: var(--dim); flex: none; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; border-bottom: 1px solid #262926; }
-.gkey > :not(.grow) { flex: none; }
+.lane.gkey { flex: none; padding: 3px 22px 8px; font: 300 11.5px var(--ui); color: var(--dim); border-bottom: 1px solid #262926; }
+.gkey .lane-in { gap: 6px; }
 .gkey:has(+ .gkey) { border-bottom: none; } .gkey + .gkey { padding-top: 0; }
-.gkey { --gkey-l: 0px; --gkey-r: 0px; mask-image: linear-gradient(to right, transparent 0, #000 var(--gkey-l), #000 calc(100% - var(--gkey-r)), transparent 100%); }
-.gkey.fl { --gkey-l: 28px; } .gkey.fr { --gkey-r: 28px; }
+.lane.mlane2 { flex: none; padding: 6px 22px 2px; font: 300 15px var(--ui); color: #4f564f; }
+.lane.mlane3 { flex: none; padding: 0 22px 6px; font: 300 15px var(--ui); color: #4f564f; }
+.mlane2 .lane-in, .mlane3 .lane-in { gap: 10px; }
+.lane .lk { font: 300 11.5px var(--ui); color: var(--faint); margin-right: 6px; } .lane .lsep { width: 1px; height: 12px; background: var(--gut); margin: 0 8px; }
 .gkey .km { margin-left: 10px; font: 400 10.5px var(--ui); font-style: normal; color: #9ea39b; }
 .gkey .sws { display: inline-flex; gap: 2px; margin-left: 10px; } .gkey .sws i { width: 9px; height: 3px; border-radius: 2px; }
 .gkey .kt { margin-left: 10px; } .gkey .kt b { font: 500 11px var(--mono); color: #c9cec6; }

@@ -7,13 +7,13 @@ import { changedItems, notesByItem } from '../lib/runmarks';
 import { move, loopsAt, Move, stepNumbers, most } from '../../shared/flowseq';
 import { buildGrid, GridOrder, GridFn, passesOf } from '../../shared/gridmodel';
 import { stepLinks, StepLinks, StepLink } from '../../shared/gridlinks';
-import { hwheel } from '../lib/hwheel';
 import { rounded } from '../lib/paths';
 import { textBox, textHeight, styleOf, scrollbarWidth } from '../lib/measure';
 import { routesBetween, frameWords, RouteInfo } from '../../shared/flowboxes';
 import StepPreview, { openStep, StepSplit, stepW, setGridPick } from './StepPreview';
 import Magnifier from './Magnifier';
 import LoadBar from './LoadBar';
+import Lane from './Lane';
 import { Skyline } from './Sequence';
 
 const GAP = 4;
@@ -183,10 +183,8 @@ export default function GridView(props: { switcher: JSX.Element }) {
     onCleanup(() => cancelAnimationFrame(f));
     ro.observe(scroller); onCleanup(() => ro.disconnect());
     createEffect(on(S, () => requestAnimationFrame(() => { const sky = canvas?.querySelector('.ssky'); if (sky) ro.observe(sky); setSkyH(skyCover()); })));
-    createEffect(on([vw, keySteps, model, () => flowLinks().error], () => requestAnimationFrame(() => canvas?.querySelectorAll<HTMLElement>('.gkey').forEach(keyEdges))));
     requestAnimationFrame(() => canvas?.focus());
   });
-  const keyEdges = (el: HTMLElement) => { el.classList.toggle('fl', el.scrollLeft > 0); el.classList.toggle('fr', el.scrollLeft < el.scrollWidth - el.clientWidth - 1); };
   const place = (list: GridFn[], size: (i: number) => number, gap: number, lead: boolean): Pos => {
     const at: number[] = [], w: number[] = []; let x = lead && list.length ? gap : 0;
     list.forEach((g, i) => { if (i && list[i - 1].file !== g.file) x += gap; at.push(x); w.push(size(i)); x += size(i); });
@@ -604,27 +602,27 @@ export default function GridView(props: { switcher: JSX.Element }) {
   return (
     <div class="body" style={{ height: '100%' }}>
       <div class="pane" style={{ flex: 1 }}>
-        <div class="ph wrap" style={{ padding: '0 22px' }}>
-          <Show when={header()} fallback={<span>{status()}</span>}><span class="ghd" title={header()}><i class="selmk" />{header()}</span></Show>
-          <Show when={analysisNote()}>{(a) => <span class="seqchg warn" title={a().full}>{a().text}</span>}</Show>
-          <Show when={entryUses()}>{(u) => <span class="seqchg" title={`${u().name} uses ${u().names}: short helpers, folded into its step`}>{u().name} uses {u().names}</span>}</Show>
-          <LoadBar />
-          <span class="grow" />
-          <Show when={runStatus()}><span class="sub">{runStatus()}</span></Show>
-          {props.switcher}
-        </div>
         <div class="gview" classList={{ heat: heat(), focus: focus(), waysout: waysOut(), routed: !!route(), following: !!followed() }} style={{ '--sky-h': `${skyH()}px` }} onPointerDown={() => setCaption(null)} ref={canvas} tabindex="0" role="application" aria-label="the run as a grid: who calls whom" onKeyDown={onKey}>
-          <Show when={summary()}>{(sm) => (
-            <div class="gtop" onWheel={hwheel}>
-              <span><b>{sm().fns}</b>functions called</span><span><b>{sm().callers}</b>callers</span><span><b>{sm().calls}</b>calls</span>
-              <span class="xf"><b>{sm().cross}%</b>cross a file</span>
-              <Show when={sm().most.length}><span class="mc">most called: <For each={sm().most}>{(r, i) => <><Show when={i() > 0}>, </Show><b>{r.name} {timesText(r)}</b></>}</For></span></Show>
-              <span class="grow" />
-              <Show when={S() && leavingCount(S()!.run)}><button class="chip" classList={{ on: waysOut() }} onClick={() => { setWaysOut(!waysOut()); canvas.focus(); }}>ways out</button></Show>
-              <span class="seg"><For each={[['file', 'by file'], ['run', 'run order'], ['count', 'most called']] as [GridOrder, string][]}>{([o, t]) => <button classList={{ on: order() === o }} title={o === 'file' ? 'grouped by file; within a file, by ƒ number (the order each function first ran)' : o === 'run' ? 'by ƒ number: the order each function first ran' : 'most called first'} onClick={() => { setOrder(o); canvas.focus(); }}>{t}</button>}</For></span>
-            </div>
-          )}</Show>
-          <div class="gkey" onWheel={hwheel} onScroll={(e) => keyEdges(e.currentTarget)}>
+          <Lane class="gtop">
+            <Show when={header()} fallback={<span>{status()}</span>}><span class="ghd" title={header()}><i class="selmk" />{header()}</span></Show>
+            <Show when={analysisNote()}>{(a) => <span class="seqchg warn" title={a().full}>{a().text}</span>}</Show>
+            <Show when={entryUses()}>{(u) => <span class="seqchg" title={`${u().name} uses ${u().names}: short helpers, folded into its step`}>{u().name} uses {u().names}</span>}</Show>
+            <LoadBar />
+            <Show when={runStatus()}><span class="sub">{runStatus()}</span></Show>
+            <Show when={summary()}>{(sm) => (
+              <>
+                <span><b>{sm().fns}</b>functions called</span><span><b>{sm().callers}</b>callers</span><span><b>{sm().calls}</b>calls</span>
+                <span class="xf"><b>{sm().cross}%</b>cross a file</span>
+                <span class="seg"><For each={[['file', 'by file'], ['run', 'run order'], ['count', 'most called']] as [GridOrder, string][]}>{([o, t]) => <button classList={{ on: order() === o }} title={o === 'file' ? 'grouped by file; within a file, by ƒ number (the order each function first ran)' : o === 'run' ? 'by ƒ number: the order each function first ran' : 'most called first'} onClick={() => { setOrder(o); canvas.focus(); }}>{t}</button>}</For></span>
+                <Show when={sm().most.length}><span class="mc">most called: <For each={sm().most}>{(r, i) => <><Show when={i() > 0}>, </Show><b>{r.name} {timesText(r)}</b></>}</For></span></Show>
+              </>
+            )}</Show>
+          </Lane>
+          <Lane class="gkey">
+            <span class="lk">tools</span>
+            {props.switcher}
+            <Show when={S() && leavingCount(S()!.run)}><button class="chip" classList={{ on: waysOut() }} onClick={() => { setWaysOut(!waysOut()); canvas.focus(); }}>ways out</button></Show>
+            <span class="lsep" />
             <span>numbers in squares = steps (1–{S()?.items.length ?? 0}) · ƒ = function</span>
             <i class="kc dn">{keySteps().done}</i><span>run</span>
             <i class="kc now">{keySteps().now}</i><span>now</span>
@@ -632,8 +630,8 @@ export default function GridView(props: { switcher: JSX.Element }) {
             <span class="kt">· calls in a square in order: <b>4 · 9</b></span>
             <span class="dots"><b class="dn" /><b class="dn" /><b class="now" /><b /><b /><em>5</em></span><span>4 or more calls: a dot each</span>
             <span class="sws"><For each={model()?.files ?? []}>{(f) => <i style={{ background: col().get(f) }} />}</For></span><span>colours separate neighbouring files; each file is named</span>
-          </div>
-          <div class="gkey" onWheel={hwheel} onScroll={(e) => keyEdges(e.currentTarget)}>
+          </Lane>
+          <Lane class="gkey">
             <span>marks in squares and names:</span>
             <i class="km">×3</i><span>3 calls here</span>
             <i class="km">↻6</i><span>in a loop, 6 runs (↻ alone: count not known)</span>
@@ -643,14 +641,14 @@ export default function GridView(props: { switcher: JSX.Element }) {
             <i class="km">→</i><span>called through a pointer</span>
             <i class="km">&amp;</i><span>passed as a value, not called here</span>
             <i class="km">×5+</i><span>times called, at least 5</span>
-          </div>
-          <div class="gkey ar" onWheel={hwheel} onScroll={(e) => keyEdges(e.currentTarget)}>
+          </Lane>
+          <Lane class="gkey ar">
             <span>arrows from the current step:</span>
             <Show when={flowLinks().error}><span class="gerr">could not be worked out: {flowLinks().error}</span></Show>
             <i class="ka in">⟵</i><span>where an input came from</span>
             <i class="ka out">⟶</i><span>who reads its result</span>
             <i class="ka call">⟶</i><span>the calls it makes</span>
-          </div>
+          </Lane>
           <div class="gscroll" style={{ 'padding-bottom': `${skyH()}px` }} ref={scroller} onScroll={() => { setSl(scroller.scrollLeft); setSt(scroller.scrollTop); }} onMouseLeave={() => setHover(null)}>
             <Show when={model()} fallback={<div class="empty">{waitingText()}</div>}>
               <Show when={!model()!.cells.size}><div class="empty">{S() ? `${short(S()!.run.rows[S()!.items[0]].name)} calls no other project function as a step of its own${entryUses() ? ` · it uses ${entryUses()!.names}, short helpers folded into its step` : ''}` : ''}</div></Show>

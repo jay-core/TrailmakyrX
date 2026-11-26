@@ -452,6 +452,28 @@ export async function runSmoke() {
     report.pngExport = { offered: [...document.querySelectorAll('.lane1 .chip')].some((c) => c.textContent === 'export' && !(c as HTMLButtonElement).disabled) };
     report.playControls = { stepMoved: a0 !== a1, playing: playingOn, restartPlays: restarted, boxes: document.querySelectorAll('.lane1 .playc button').length };
     await shot('10d-play-controls');
+    {
+      const boxAt = (l: HTMLElement, side: 'back' | 'fwd') => {
+        const e = l.parentElement!.querySelector(`.lane-go.${side}`) as HTMLElement | null, r = e?.getBoundingClientRect(), lr = l.getBoundingClientRect();
+        return r && r.width ? { dy: Math.round((r.top + r.height / 2 - (lr.top + lr.height / 2)) * 10) / 10, edge: Math.round((side === 'back' ? r.left - lr.left : lr.right - r.right) * 10) / 10 } : null;
+      };
+      const lanes = () => Promise.all(([...document.querySelectorAll('.lane .lane-in')] as HTMLElement[]).map(async (l) => {
+        const mids = [...l.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => Math.round(r.top + r.height / 2));
+        const scrolls = l.scrollWidth > l.clientWidth + 1, fwd = boxAt(l, 'fwd');
+        let back = null;
+        if (scrolls) { l.scrollLeft = 40; await sleep(150); back = boxAt(l, 'back'); l.scrollLeft = 0; await sleep(100); }
+        return { lane: (l.closest('.lane')?.className ?? '').replace(/\b(lane|before|after)\b/g, '').trim(), oneLine: l.scrollHeight <= l.clientHeight + 1 && mids.every((m) => Math.abs(m - mids[0]) <= 3), scrolls, fwd, back };
+      }));
+      const w0 = window.innerWidth, h0 = window.innerHeight, sizes: Record<string, unknown> = {};
+      for (const v of ['grid', 'metro'] as const) {
+        setFlowView(v); await sleep(700);
+        sizes[`${v}-now`] = await lanes();
+        await api.smoke.resize(900, 700); await sleep(600);
+        sizes[`${v}-900x700`] = await lanes();
+        await api.smoke.resize(w0, h0); await sleep(600);
+      }
+      report.lanesOneLine = { all: Object.values(sizes).every((ls) => (ls as { oneLine: boolean }[]).every((l) => l.oneLine)), sizes };
+    }
     setPage('editor');
     const sub = `${root()}/src`;
     await openFolder(sub);
@@ -685,8 +707,8 @@ async function bootCheck(report: Record<string, unknown>) {
     await press('Home');
     for (let i = 0; i < 14; i++) await press('ArrowRight');
     report.seqUses = [...document.querySelectorAll('.seqv .srow .u')].map((e) => e.textContent);
-    report.seqHeader = document.querySelector('.ph .seqk')?.textContent;
-    const stepName = (document.querySelector('.ph .seqpath')?.textContent ?? '').split('›').pop()!.trim();
+    report.seqHeader = document.querySelector('.mlane2 .seqk')?.textContent;
+    const stepName = (document.querySelector('.mlane2 .seqpath')?.textContent ?? '').split('›').pop()!.trim();
     seqv.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await until(() => document.querySelectorAll('.gview .gcell.has').length > 0, 60000);
     await sleep(600);
@@ -696,7 +718,7 @@ async function bootCheck(report: Record<string, unknown>) {
     await shot('grid-kept-step');
     setFlowView('metro');
     await sleep(300);
-    report.seqKeptStep = document.querySelector('.ph .seqk')?.textContent === report.seqHeader;
+    report.seqKeptStep = document.querySelector('.mlane2 .seqk')?.textContent === report.seqHeader;
     setFlowView('grid');
     await until(() => document.querySelectorAll('.gview .grh').length > 0, 20000);
     await sleep(500);
@@ -1714,7 +1736,7 @@ async function rulesCheck(report: Record<string, unknown>, scenario: string) {
         const frozen = ([...document.querySelectorAll(`.gview .gstrip, .gview .gcorner:not(.foot)${wide ? '' : ', .gview .gtot'}${tall ? '' : ', .gview .gmk, .gview .gcorner.foot'}`)] as HTMLElement[]).map((e) => ({ e, r: e.getBoundingClientRect() }));
         for (const q of [...document.querySelectorAll('.gview .gcell.has, .gview .glab')] as HTMLElement[]) { const r = q.getBoundingClientRect(); const f = frozen.find((x) => hit(x.r, r)); if (f) note('a frozen heading covers content that is not scrolled under it (frozen rule)', it, `${words(q)} under ${f.e.className}`); }
       }
-      const bar = ([...document.querySelectorAll('.gview .ph > *')] as HTMLElement[]).filter((e) => e.getBoundingClientRect().width > 0 && !e.classList.contains('grow'));
+      const bar = ([...document.querySelectorAll('.gview .lane-in > *')] as HTMLElement[]).filter((e) => e.getBoundingClientRect().width > 0 && !e.classList.contains('grow'));
       for (let a = 0; a < bar.length; a++) for (let b = a + 1; b < bar.length; b++) if (hit(bar[a].getBoundingClientRect(), bar[b].getBoundingClientRect())) note('text runs past its box into a neighbour (rule W)', it, `${words(bar[a])} / ${words(bar[b])}`);
       for (const e of [...document.querySelectorAll('.gview .ghd, .gview .gax, .gview .gtag')] as HTMLElement[]) { const r = e.getBoundingClientRect(); if (r.width && (r.right > pane.right + 0.5 || r.left < pane.left - 0.5 || e.scrollWidth > e.clientWidth + 1) && !e.closest('[title]') && !e.title) note('text runs past its box with no way to read it (rule W)', it, words(e)); }
       if (it === 1) {
@@ -1773,7 +1795,7 @@ async function rulesCheck(report: Record<string, unknown>, scenario: string) {
       if (live) metroWalked++;
       const pane = pane0.getBoundingClientRect();
       const visible = (r: DOMRect) => r.width > 0 && r.bottom > pane.top && r.top < pane.bottom && r.right > pane.left && r.left < pane.right;
-      const chipOn = ([...document.querySelectorAll('.pane .ph .chip.on')] as HTMLElement[]).find((c) => /around/.test(c.textContent ?? ''));
+      const chipOn = ([...document.querySelectorAll('.pane .mlane3 .chip.on')] as HTMLElement[]).find((c) => /around/.test(c.textContent ?? ''));
       if (chipOn) mnote('a different view at this size (rule 5)', it, `${s.items.length} steps`);
       const rowEls = [...document.querySelectorAll('.seqv .srow')] as HTMLElement[];
       const far = rowEls.filter((e) => { const r = e.getBoundingClientRect(); return r.bottom < pane.top - pane.height || r.top > pane.bottom + pane.height; }).length;
@@ -1799,7 +1821,7 @@ async function rulesCheck(report: Record<string, unknown>, scenario: string) {
         if (!r.width || !words(e) || (e.closest('.seqv') && !visible(r))) continue;
         if ((e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || r.right > pane.right + 0.5) && !e.closest('[title]')) mnote('a cut text out of reach (rule 4)', it, words(e));
       }
-      const bar = ([...document.querySelectorAll('.pane .ph > *')] as HTMLElement[]).filter((e) => e.closest('.body')?.querySelector('.seqv') && e.getBoundingClientRect().width > 0 && !e.classList.contains('grow'));
+      const bar = ([...document.querySelectorAll('.pane .lane-in > *')] as HTMLElement[]).filter((e) => e.closest('.body')?.querySelector('.seqv') && e.getBoundingClientRect().width > 0 && !e.classList.contains('grow'));
       for (let a = 0; a < bar.length; a++) for (let b = a + 1; b < bar.length; b++) if (hit(bar[a].getBoundingClientRect(), bar[b].getBoundingClientRect())) mnote('text runs past its box into a neighbour (rule W)', it, `${words(bar[a])} / ${words(bar[b])}`);
       if (it === 1) {
         metroKey('d');

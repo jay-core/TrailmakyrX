@@ -1,6 +1,8 @@
 import { JSX, createSignal, onMount, onCleanup } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { hwheel, laneSides, laneTarget } from '../lib/hwheel';
 import { settings } from '../lib/store';
+import { fitInWindow } from '../lib/measure';
 
 export default function Lane(props: { class?: string; children: JSX.Element }) {
   let el!: HTMLDivElement;
@@ -12,9 +14,23 @@ export default function Lane(props: { class?: string; children: JSX.Element }) {
   onCleanup(() => { ro.disconnect(); mo.disconnect(); });
   return (
     <div class={`lane${props.class ? ` ${props.class}` : ''}`} classList={{ before: sides().before, after: sides().after }}>
-      <div class="lane-in" ref={el} onScroll={measure} onWheel={hwheel}>{props.children}</div>
-      <button class="lane-go back" tabIndex={-1} aria-label="scroll back" onClick={() => glide(-1)}>‹</button>
-      <button class="lane-go fwd" tabIndex={-1} aria-label="scroll on" onClick={() => glide(1)}>›</button>
+      <div class="lane-box">
+        <div class="lane-in" ref={el} onScroll={measure} onWheel={hwheel}>{props.children}</div>
+        <button class="lane-go back" tabIndex={-1} aria-label="scroll back" onClick={() => glide(-1)}><svg viewBox="0 0 16 16"><path d="M10 4 L6 8 L10 12" /></svg></button>
+        <button class="lane-go fwd" tabIndex={-1} aria-label="scroll on" onClick={() => glide(1)}><svg viewBox="0 0 16 16"><path d="M6 4 L10 8 L6 12" /></svg></button>
+      </div>
     </div>
+  );
+}
+
+export function Pop(props: { anchor: HTMLElement | undefined; side: 'left' | 'right'; gap: number; class: string; onKeyDown?: (e: KeyboardEvent) => void; children: JSX.Element }) {
+  const r = props.anchor?.getBoundingClientRect();
+  return (
+    <Portal>
+      <div class={props.class} ref={(el) => fitInWindow(el)} onKeyDown={(e) => props.onKeyDown?.(e)}
+        style={{ position: 'fixed', top: `${(r?.bottom ?? 0) + props.gap}px`, left: props.side === 'left' ? `${r?.left ?? 0}px` : 'auto', right: props.side === 'right' ? `${window.innerWidth - (r?.right ?? 0)}px` : 'auto' }}>
+        {props.children}
+      </div>
+    </Portal>
   );
 }
