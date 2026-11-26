@@ -1,11 +1,13 @@
-import { For, Show, createEffect, on, onMount } from 'solid-js';
-import { flowView, setFlowView, entries, lane, setLane, rebuild, rebuildSettled, ensureBuilt, seq, refreshChanged, magnify, toggleMagnify, stepMagnify, setMagnify, programs, setPrograms } from '../lib/flowstore';
+import { Show, createEffect, on, onMount } from 'solid-js';
+import { flowView, setFlowView, entries, rebuild, rebuildSettled, ensureBuilt, seq, refreshChanged, magnify, toggleMagnify, stepMagnify, setMagnify, programs, setPrograms, flowControls } from '../lib/flowstore';
+import Lane from './Lane';
+import EntryMenu from './EntryMenu';
+import PlayControls from './PlayControls';
 import Programs from './Programs';
 import { root, files, flash, restartLsp } from '../lib/store';
 import { api } from '../lib/api';
 import { refreshTree } from './FilesPane';
 import { indexEpoch, lspState } from '../lib/lsp';
-import { hwheel } from '../lib/hwheel';
 import Sequence from './Sequence';
 import GridView from './GridView';
 
@@ -44,32 +46,40 @@ export default function Flow() {
     anim.onfinish = done; anim.oncancel = done;
   }
   const listing = () => programs() && entries().length > 1;
-  const switcher = () => (
-    <>
-      <Show when={entries().length > 1 && !listing()}>
-        <button class="backp" title="every program in this folder (Backspace)" onClick={() => setPrograms(true)}>← all programs</button>
-      </Show>
-      <Show when={entries().length > 1 && !listing()}>
-        <span class="lanes" onWheel={hwheel}><For each={entries()}>{(e, i) => <button class="chip" classList={{ on: lane() === i() }} aria-pressed={lane() === i()} title={e.rel} onClick={() => setLane(i())}>{e.label}</button>}</For></span>
-      </Show>
+  const switcher = () => <button class="chip" title="read the folder again: new files, functions and entry points, and a compile_commands.json a build has written" onClick={refresh}>refresh</button>;
+  const many = () => entries().length > 1 && !listing();
+  const ctl = flowControls;
+  const lane1 = (
+    <Lane class="lane1">
+      <button class="l1b restart" disabled={!ctl()} title="to the start of the run, paused (Home)" onClick={() => ctl()?.restart()}>⟲ restart flow</button>
+      <PlayControls disabled={!ctl()} playing={!!ctl()?.playing()} speed={ctl()?.speed() ?? 1} toggle={() => ctl()?.toggle()} step={() => ctl()?.step()} setSpeed={(k) => ctl()?.setSpeed(k)} />
+      <span class="l1b entry">
+        <button class="backp" disabled={!many()} title="every entry point in this folder (Backspace)" onClick={() => setPrograms(true)}>← all entry points</button>
+        <EntryMenu disabled={!many()} />
+      </span>
       <button class="chip" classList={{ on: flowView() === 'metro' }} aria-pressed={flowView() === 'metro'} onClick={() => switchView('metro')}>metro</button>
       <button class="chip" classList={{ on: flowView() === 'grid' }} aria-pressed={flowView() === 'grid'} onClick={() => switchView('grid')}>grid</button>
-      <button class="chip" title="read the folder again: new files, functions and entry points, and a compile_commands.json a build has written" onClick={refresh}>refresh</button>
+      <button class="l1b ptr" disabled={!ctl()} title="bring the current step to the middle of the view" onClick={() => ctl()?.centre()}>◎ point to step</button>
       <span class="mgchips">
         <button class="chip" classList={{ on: !!magnify() }} aria-pressed={!!magnify()} title="a magnifier that follows the pointer, at any zoom (M)" onClick={toggleMagnify}>magnifier</button>
-        <Show when={magnify()}><button class="chip mgz" title="the magnifier's strength: 1.5×, 2×, 3×, 4×" onClick={() => (magnify() >= 4 ? setMagnify(1.5) : stepMagnify(1))}>{magnify()}×</button></Show>
+        <button class="chip mgz" classList={{ off: !magnify() }} disabled={!magnify()} title="the magnifier's strength: 1.5×, 2×, 3×, 4×" onClick={() => (magnify() >= 4 ? setMagnify(1.5) : stepMagnify(1))}>{magnify() || 2}×</button>
       </span>
-    </>
+      <button class="chip" classList={{ on: !!ctl()?.heat?.() }} disabled={!ctl()?.toggleHeat} aria-pressed={!!ctl()?.heat?.()} title={ctl()?.toggleHeat ? 'shade each square by how many calls it holds (H)' : 'how often: in the grid view'} onClick={() => ctl()?.toggleHeat?.()}>how often</button>
+      <button class="chip" disabled={!ctl()?.exportPng} title={ctl()?.exportPng ? 'save the grid as a PNG image' : 'export: in the grid view'} onClick={() => ctl()?.exportPng?.()}>export</button>
+    </Lane>
   );
   return (
-    <div style={{ height: '100%' }} onKeyDown={(e) => {
+    <div class="flowv" onKeyDown={(e) => {
       if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest('input, textarea, .cm-editor')) { e.preventDefault(); switchView(flowView() === 'grid' ? 'metro' : 'grid'); }
       if (e.key === 'Backspace' && entries().length > 1 && !listing() && !(e.target as HTMLElement).closest('input, textarea, .cm-editor')) { e.preventDefault(); setPrograms(true); }
       if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as HTMLElement).closest('input, textarea, .cm-editor')) { e.preventDefault(); toggleMagnify(); }
     }}>
-      <Show when={!listing()} fallback={<Programs switcher={switcher()} />}>
-        <Show when={flowView() === 'grid'} fallback={<Sequence switcher={switcher()} />}><GridView switcher={switcher()} /></Show>
-      </Show>
+      {lane1}
+      <div class="flowb">
+        <Show when={!listing()} fallback={<Programs switcher={switcher()} />}>
+          <Show when={flowView() === 'grid'} fallback={<Sequence switcher={switcher()} />}><GridView switcher={switcher()} /></Show>
+        </Show>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { For, Show, createSignal, createMemo, createEffect, on, onMount, onCleanup, JSX } from 'solid-js';
-import { setWalkSpeed, seq, trail, setTrail, runStatus, status, waitingText, analysisNote, entries, entryStart, setLane, changed, waysOut, setWaysOut, earlyExits, leavingCount, followed, setFollowed, hitWords } from '../lib/flowstore';
+import { setWalkSpeed, seq, trail, setTrail, runStatus, status, waitingText, analysisNote, entries, entryStart, setLane, changed, waysOut, setWaysOut, earlyExits, leavingCount, followed, setFollowed, hitWords, useFlowControls } from '../lib/flowstore';
 import { watch, journey, watchable, argName } from '../../shared/flowwatch';
 import { entryKey as keyOfEntry } from '../lib/flow';
 import {
@@ -14,7 +14,6 @@ import { metroRow, MetroRow } from '../../shared/metrofacts';
 import { hlLine } from '../lib/hlcode';
 import StepPreview, { openStep, StepSplit, junctionPick, setJunctionPick, junctionNav } from './StepPreview';
 import Magnifier from './Magnifier';
-import PlayControls from './PlayControls';
 import LoadBar from './LoadBar';
 import SettingChip from './SettingChip';
 import CompareChip from './CompareChip';
@@ -375,6 +374,11 @@ export default function Sequence(props: { switcher: JSX.Element }) {
     timer = setInterval(() => { if (atEnd()) { setPlaying(false); return; } go('next', true); }, 900 / k);
   }));
   onCleanup(() => { clearInterval(timer); clearInterval(tourTimer); clearTimeout(peekTimer); });
+  useFlowControls({
+    playing, speed, setSpeed, toggle: () => { stopTour(); setPlaying(!playing()); canvas.focus(); },
+    restart: () => { stopTour(); setPlaying(false); go('home'); canvas.focus(); }, step: () => { stopTour(); setPlaying(false); go('next'); canvas.focus(); },
+    centre: () => { setManual(0); canvas.focus(); },
+  }, onCleanup);
 
   const [ret, setRet] = createSignal<{ d: string; head: string; key: number } | null>(null);
   let retKey = 0;
@@ -788,8 +792,6 @@ export default function Sequence(props: { switcher: JSX.Element }) {
           <CompareChip />
           <button class="chip" classList={{ on: aroundOn() }} aria-pressed={aroundOn()} title="around the step: its callers and two levels of calls in full, every other call folded to one row (A)" onClick={() => { toggleAround(); canvas.focus(); }}>around</button>
           <button class="chip" classList={{ on: detailAll() !== 'calls' || detailFn().size > 0 }} title="how much code to show between calls: calls only, with decisions, or all code (⇧D everywhere, D for the current function)" onClick={() => { cycleDetail(true); canvas.focus(); }}>{detailAll() === 'calls' ? 'calls' : detailAll() === 'decisions' ? 'decisions' : 'all code'}</button>
-          <PlayControls playing={playing()} speed={speed()} setSpeed={setSpeed} toggle={() => { stopTour(); setPlaying(!playing()); canvas.focus(); }}
-            restart={() => { stopTour(); setPlaying(false); go('home'); canvas.focus(); }} step={() => { stopTour(); setPlaying(false); go('next'); canvas.focus(); }} />
           <Show when={tour()}><span class="sub">tour · Esc stops</span></Show>
           {props.switcher}
           <span class="shr">

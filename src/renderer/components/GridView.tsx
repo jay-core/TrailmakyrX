@@ -1,5 +1,5 @@
 import { For, Show, createSignal, createMemo, createEffect, on, onMount, onCleanup, JSX } from 'solid-js';
-import { setWalkSpeed, seq, trail, status, runStatus, waitingText, analysisNote, stepMove, waysOut, setWaysOut, earlyExits, leavingCount, followed, setFollowed, hitWords, changed } from '../lib/flowstore';
+import { setWalkSpeed, seq, trail, status, runStatus, waitingText, analysisNote, stepMove, waysOut, setWaysOut, earlyExits, leavingCount, followed, setFollowed, hitWords, changed, useFlowControls } from '../lib/flowstore';
 import { root, settings } from '../lib/store';
 import { api, basename } from '../lib/api';
 import { lines, textTick } from '../lib/seqtext';
@@ -13,7 +13,6 @@ import { textBox, textHeight, styleOf, scrollbarWidth } from '../lib/measure';
 import { routesBetween, frameWords, RouteInfo } from '../../shared/flowboxes';
 import StepPreview, { openStep, StepSplit, stepW, setGridPick } from './StepPreview';
 import Magnifier from './Magnifier';
-import PlayControls from './PlayControls';
 import LoadBar from './LoadBar';
 import { Skyline } from './Sequence';
 
@@ -472,6 +471,17 @@ export default function GridView(props: { switcher: JSX.Element }) {
     const ok = tries.find(free) ?? tries.reduce((p, q) => (cover(q) < cover(p) ? q : p));
     return { text, w, x: Math.max(sl() + EDGE, Math.min(ok.x, sl() + vw() - w - EDGE)), y: ok.y };
   });
+  const [shownTag, setShownTag] = createSignal<{ text: string; w: number; x: number; y: number; out: boolean } | null>(null);
+  let tagTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(on(tag, (t) => {
+    clearTimeout(tagTimer);
+    if (t) { setShownTag({ ...t, out: false }); return; }
+    const last = shownTag();
+    if (!last) return;
+    setShownTag({ ...last, out: true });
+    tagTimer = setTimeout(() => setShownTag(null), settings()['motion.reduce'] ? 0 : 160);
+  }));
+  onCleanup(() => clearTimeout(tagTimer));
 
   const [caption, setCaption] = createSignal<{ key: string; what: string; why: string } | null>(null);
   const say = (key: string, what: string, why = '') => setCaption({ key, what, why });
@@ -518,14 +528,19 @@ export default function GridView(props: { switcher: JSX.Element }) {
     setRoute({ from: a, to: b, list, only: list.length === 1 ? 0 : -1 });
   }
 
-  createEffect(on([curCell, pick], () => requestAnimationFrame(() => {
+  function centre(always: boolean) {
     const p = pick(), k = p ? `${p.c}>${p.r}` : curCell(), sep = k.indexOf('>'), i = colIdx().get(k.slice(0, sep)), j = rowIdx().get(k.slice(sep + 1));
     if (!scroller || !k || i == null || j == null) return;
     const q = rectOf(i, j), b = scroller.getBoundingClientRect(), a = { left: b.left + q.x - scroller.scrollLeft, top: b.top + q.y - scroller.scrollTop, width: q.w, height: q.h, right: b.left + q.x - scroller.scrollLeft + q.w, bottom: b.top + q.y - scroller.scrollTop + q.h }, edge = (sel: string) => scroller.querySelector(sel)?.getBoundingClientRect();
     const L = edge('.gstrip.side')?.right ?? b.left, T = edge('.gstrip.top')?.bottom ?? b.top, Rt = edge('.gtot')?.left ?? b.right, B = Math.min(edge('.gmk')?.top ?? b.bottom, b.bottom - skyH());
-    if (a.left < L || a.right > Rt || a.top < T || a.bottom > B)
+    if (always || a.left < L || a.right > Rt || a.top < T || a.bottom > B)
       scroller.scrollTo({ left: scroller.scrollLeft + a.left + a.width / 2 - (L + Rt) / 2, top: scroller.scrollTop + a.top + a.height / 2 - (T + B) / 2, behavior: settings()['motion.reduce'] ? 'auto' : 'smooth' });
-  })));
+  }
+  createEffect(on([curCell, pick], () => requestAnimationFrame(() => centre(false))));
+  useFlowControls({
+    playing, speed, setSpeed, toggle: () => play(), restart: () => { stop(); report(stepMove('home')); }, step: () => { stop(); report(stepMove('next')); },
+    centre: () => { centre(true); canvas.focus(); }, heat, toggleHeat: () => setHeat(!heat()), exportPng,
+  }, onCleanup);
 
   function onKey(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -573,7 +588,13 @@ export default function GridView(props: { switcher: JSX.Element }) {
   }
 
   const go = (it: number) => { stop(); setCaption(null); report(stepMove({ jump: it })); canvas.focus(); };
-  const choose = (c: string, r: string) => { const p = pick(); setPick(p && p.c === c && p.r === r ? null : { c, r }); canvas.focus(); };
+  const choose = (c: string, r: string) => {
+    const p = pick();
+    if (p && p.c === c && p.r === r) { setPick(null); canvas.focus(); return; }
+    setPick({ c, r });
+    const v = cellAt(c, r) ?? [];
+    if (v.length && !v.includes(curAt())) go(v[0]); else canvas.focus();
+  };
   const chip = (it: number, c: string, r: string) => (
     <i data-it={it} classList={{ now: curAt() === it, dn: it < curAt() }} title={`step ${it + 1} · click to go there`} onClick={(e) => { e.stopPropagation(); setPick({ c, r }); go(it); }}>{it + 1}</i>
   );
@@ -590,10 +611,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
           <LoadBar />
           <span class="grow" />
           <Show when={runStatus()}><span class="sub">{runStatus()}</span></Show>
-          <PlayControls playing={playing()} speed={speed()} setSpeed={setSpeed} toggle={() => play()} restart={() => { stop(); report(stepMove('home')); }} step={() => { stop(); report(stepMove('next')); }} />
           {props.switcher}
-          <button class="chip" classList={{ on: heat() }} aria-pressed={heat()} title="shade each square by how many calls it holds (H)" onClick={() => setHeat(!heat())}>how often</button>
-          <button class="chip" title="save the grid as a PNG image" onClick={exportPng}>export</button>
         </div>
         <div class="gview" classList={{ heat: heat(), focus: focus(), waysout: waysOut(), routed: !!route(), following: !!followed() }} style={{ '--sky-h': `${skyH()}px` }} onPointerDown={() => setCaption(null)} ref={canvas} tabindex="0" role="application" aria-label="the run as a grid: who calls whom" onKeyDown={onKey}>
           <Show when={summary()}>{(sm) => (
@@ -673,6 +691,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
                         <div class="gcell" classList={{ has: !!v(), same: c.file === r.file, on: on(), x: x(), hl: hl(), pl: pl(), hv: hover()?.c === c.key && hover()?.r === r.key, pk: isPick(), rt: routePairs().has(key) }} data-c={c.key} data-r={r.key} data-bound={isPick() && openNeed().bound ? '' : undefined}
                           style={{ left: `${rc().x}px`, top: `${rc().y}px`, width: `${rc().w}px`, height: `${rc().h}px`, '--c': col().get(c.file), '--h': heat() && v() ? String(0.08 + (v()!.length / maxCell()) * 0.5) : '0' }}
                           onMouseEnter={() => setHover({ c: c.key, r: r.key })}
+                          onMouseLeave={() => { const h = hover(); if (h && h.c === c.key && h.r === r.key) setHover(null); }}
                           onClick={() => { if (v()) choose(c.key, r.key); }}>
                           <Show when={v()} fallback={<s />}>{(l) => (
                             <Show when={isPick()} fallback={<>
@@ -705,7 +724,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
                       <For each={dr().labels}>{(l) => <div class={`glab ${l.kind}`} title={l.full} style={{ left: `${l.x}px`, top: `${l.y}px`, 'pointer-events': l.full ? 'auto' : undefined }}>{l.text}</div>}</For>
                     </>
                   )}</Show>
-                  <Show when={tag()}>{(t) => <div class="gtag" style={{ left: `${t().x}px`, top: `${t().y}px`, width: `${t().w}px` }}>{t().text}</div>}</Show>
+                  <Show when={shownTag()}>{(t) => <div class="gtag" classList={{ out: t().out }} style={{ left: `${t().x}px`, top: `${t().y}px`, width: `${t().w}px` }}>{t().text}</div>}</Show>
                   <div class="gtot" style={{ left: `${totX()}px`, top: '0px', width: `${tot() - 2}px`, height: `${head() + geo().y.size + foot() + 8}px` }}>
                     <div class="gtothd" style={{ top: `${st()}px`, height: `${head() - EDGE}px` }}><div class="gax w2" style={{ left: `${NAME_GAP}px`, bottom: `${NAME_GAP - EDGE}px` }}>times called</div></div>
                     <For each={rows()}>{(r, j) => <div class="t" classList={{ pk: pick()?.r === r.key }} style={{ top: `${head() + geo().y.at[j()]}px`, height: `${geo().y.w[j()] - 2}px`, left: `${NAME_GAP}px`, gap: `${NAME_GAP}px` }}><i style={{ width: `${Math.max(4, Math.round((r.runs / maxRow()) * BAR_W))}px` }} />{timesText(r)}</div>}</For>

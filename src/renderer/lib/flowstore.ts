@@ -22,6 +22,17 @@ const stored = ((): FlowView => { try { const v = localStorage.getItem('flow.vie
 export const [flowView, setFlowViewRaw] = createSignal<FlowView>(stored);
 export function setFlowView(v: FlowView) { setFlowViewRaw(v); try { localStorage.setItem('flow.view', v); } catch {  } }
 
+export type FlowControls = {
+  playing: () => boolean; speed: () => number; setSpeed: (k: number) => void;
+  toggle: () => void; step: () => void; restart: () => void; centre: () => void;
+  heat?: () => boolean; toggleHeat?: () => void; exportPng?: () => void;
+};
+export const [flowControls, setFlowControlsRaw] = createSignal<FlowControls | null>(null);
+export function useFlowControls(c: FlowControls, cleanup: (fn: () => void) => void) {
+  setFlowControlsRaw(() => c);
+  cleanup(() => { if (flowControls() === c) setFlowControlsRaw(null); });
+}
+
 export const [graph, setGraph] = createSignal<FlowGraph | null>(null);
 export const [status, setStatus] = createSignal('');
 export const [entries, setEntries] = createSignal<Entry[]>([]);
