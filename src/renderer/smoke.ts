@@ -167,6 +167,19 @@ export async function runSmoke() {
       await shot('2b-pane2-click');
       await hoverBox(document.querySelector('.shiftbar') ?? undefined);
       report.stuckConnector = linkPaths();
+      report.chainConnectors = document.querySelectorAll('svg.links path[stroke-width="7"]').length;
+      const sc = split?.closest('.cm-scroller') as HTMLElement | null;
+      if (sc && split) {
+        sc.scrollLeft = 0;
+        sc.style.maxWidth = `${Math.max(16, split.getBoundingClientRect().left - sc.getBoundingClientRect().left - 8)}px`;
+        sc.dispatchEvent(new Event('scroll'));
+        await sleep(300);
+        const a = split.getBoundingClientRect(), b = sc.getBoundingClientRect();
+        report.chainSideways = { hidden: a.left >= b.right, connectors: document.querySelectorAll('svg.links path[stroke-width="7"]').length };
+        sc.style.maxWidth = '';
+        sc.dispatchEvent(new Event('scroll'));
+        await sleep(200);
+      }
       const p1 = document.querySelectorAll('.pcol')[0] as HTMLElement;
       p1.scrollTop = p1.scrollHeight;
       await sleep(250);

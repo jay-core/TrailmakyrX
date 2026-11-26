@@ -86,7 +86,7 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
 
   type Hit = { li: number; k: number; el: HTMLElement };
   const [hover, setHover] = createSignal<Hit | null>(null);
-  const [stuck, setStuck] = createSignal<Hit | null>(null);
+  const [stuck, setStuck] = createSignal<[Hit | null, Hit | null]>([null, null]);
   const callAt = (t: EventTarget | null) => {
     const el = (t as Element | null)?.closest?.('.callbox') as HTMLElement | null;
     const id = el?.dataset.call?.split(':').map(Number);
@@ -101,7 +101,7 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     const col = c.li - win();
     if (col !== 0 && col !== 1) return;
     pin(col, c.k);
-    setStuck(c);
+    setStuck(col === 0 ? [c, null] : [stuck()[0], c]);
     reveal(col, c.k);
     const card = levels()[c.li]?.cards[c.k];
     if (card) measureDepth(card);
@@ -116,7 +116,7 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     const view = EditorView.findFromDOM(h.el.closest('.cm-editor') as HTMLElement);
     const r = h.el.getBoundingClientRect();
     const pane = view?.scrollDOM.getBoundingClientRect(), holder = h.el.closest('.pcol')?.getBoundingClientRect();
-    const seen = !!pane && r.top >= pane.top - 1 && r.bottom <= pane.bottom + 1 && r.right > pane.left && r.left < pane.right
+    const seen = !!pane && r.top >= pane.top - 1 && r.bottom <= pane.bottom + 1
       && (!holder || (r.top >= holder.top - 1 && r.bottom <= holder.bottom + 1));
     if (!cr || !view || !pane || !seen || cr.right <= ar.left + 2 || cr.left >= ar.right - 2) return '';
     const pos = view.posAtDOM(h.el), end = view.coordsAtPos(view.state.doc.lineAt(pos).to);
@@ -124,10 +124,10 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     const edge: 0 | -1 | 1 = !hr ? 1 : hr.bottom < cr.top + 4 ? -1 : hr.top > cr.bottom - barH() - 4 ? 1 : 0;
     const sw = head?.querySelector('.sw')?.getBoundingClientRect(), padL = parseFloat(getComputedStyle(col.firstElementChild as Element).paddingLeft) || 0;
     const to = edge || !sw ? { x: cr.left - br.left + padL, y: edge < 0 ? cr.top - br.top + 10 : cr.bottom - br.top - barH() - 10 } : { x: sw.left - br.left - 1, y: (sw.top + sw.bottom) / 2 - br.top };
-    const vis = Math.min(pane.right, ar.right) - br.left;
+    const vis = Math.min(pane.right, ar.right) - br.left, right = Math.min(Math.max(r.right, pane.left) - br.left, vis);
     const link: Link = {
-      from: { x: Math.min(r.right - br.left, vis), y: (r.top + r.bottom) / 2 - br.top }, textEnd: Math.min((end?.right ?? r.right) - br.left, vis),
-      lead: Math.max(Math.min(pane.right, cr.left) - br.left - 6, r.right - br.left + 4), to, color: pal(h.k), edge, name: levels()[h.li].cards[h.k]?.name ?? '', hot: true, onDot: !edge, maxX: ar.right - br.left,
+      from: { x: right, y: (r.top + r.bottom) / 2 - br.top }, textEnd: Math.min((end?.right ?? r.right) - br.left, vis),
+      lead: Math.max(Math.min(pane.right, cr.left) - br.left - 6, right + 4), to, color: pal(h.k), edge, name: levels()[h.li].cards[h.k]?.name ?? '', hot: true, onDot: !edge, maxX: ar.right - br.left,
     };
     return linkSvg([link]);
   }
@@ -137,9 +137,10 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     if (!svg || !body || !area.isConnected) return;
     const br = body.getBoundingClientRect(), ar = area.getBoundingClientRect();
     svg.setAttribute('width', String(br.width)); svg.setAttribute('height', String(br.height));
-    const st = stuck(), h = hover();
-    let out = st ? connector(st, br, ar) : '';
-    if (h && h.el !== st?.el) out += connector(h, br, ar);
+    const drawn: HTMLElement[] = [], h = hover();
+    let out = '';
+    for (const c of [0, 1]) for (const s of sites(c)) { const d = connector(s, br, ar); if (d) { out += d; drawn.push(s.el); break; } }
+    if (h && !drawn.includes(h.el)) out += connector(h, br, ar);
     const clipW = ar.right - br.left, clipH = ar.bottom - br.top - barH();
     svg.innerHTML = `<defs><clipPath id="pclip"><rect x="0" y="0" width="${clipW}" height="${clipH}"/></clipPath></defs><g clip-path="url(#pclip)">${out}</g>`;
   }
@@ -233,15 +234,23 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     return hit;
   }
   const [pinned, setPinned] = createSignal<[number, number]>([-1, -1]);
-  const pin = (c: number, k: number) => setPinned(c === 0 ? [k, -1] : [pinned()[0], k]);
-  const unpin = (e: MouseEvent) => { if (!(e.target as Element)?.closest?.('.callbox')) { setPinned([-1, -1]); if (stuck()) { setStuck(null); redraw(); } } };
+  const pin = (c: number, k: number) => setPinned(c === 0 ? [k, -1] : [pinned()[0] >= 0 ? pinned()[0] : levels()[win()]?.focus ?? -1, k]);
+  const choose = (li: number, k: number) => { const c = li - win(); if (c === 0 || c === 1) pin(c, k); };
+  const sites = (c: number): Hit[] => {
+    const k = pinned()[c], li = win() + c, s = stuck()[c];
+    if (k < 0) return [];
+    const all = ([...document.querySelectorAll(`.callbox[data-call="${li}:${k}"]`)] as HTMLElement[]).map((el) => ({ li, k, el }));
+    return s && s.el.isConnected && s.li === li && s.k === k ? [s, ...all.filter((h) => h.el !== s.el)] : all;
+  };
+  const unpin = (e: MouseEvent) => { if (!(e.target as Element)?.closest?.('.callbox')) { setPinned([-1, -1]); if (stuck()[0] || stuck()[1]) { setStuck([null, null]); redraw(); } } };
   onMount(() => window.addEventListener('mousedown', unpin, true));
   onCleanup(() => window.removeEventListener('mousedown', unpin, true));
-  createEffect(on([win, () => levels()[win()]?.caller], () => { setPinned([-1, -1]); setStuck(null); }, { defer: true }));
-  createEffect(on(() => levels()[win() + 1]?.caller, () => setPinned([pinned()[0], -1]), { defer: true }));
+  const headCaller = createMemo(() => levels()[win()]?.caller), nextCaller = createMemo(() => levels()[win() + 1]?.caller);
+  createEffect(on([win, headCaller], () => { setPinned([-1, -1]); setStuck([null, null]); }, { defer: true }));
+  createEffect(on(nextCaller, () => setPinned([pinned()[0], -1]), { defer: true }));
   const lit = createMemo(() => [pinned()[0] >= 0 ? pinned()[0] : hitIn(win()), pinned()[1] >= 0 ? pinned()[1] : hitIn(win() + 1)] as const, undefined, { equals: (a, b) => a[0] === b[0] && a[1] === b[1] });
   const isLit = (li: number, k: number) => (li === win() ? lit()[0] === k : li === win() + 1 ? lit()[1] === k : false);
-  createEffect(on([levels, win, w1, lit], () => queueMicrotask(redraw)));
+  createEffect(on([levels, win, w1, lit, pinned], () => queueMicrotask(redraw)));
   createEffect(on(lit, (now, before) => [0, 1].forEach((c) => {
     const k = now[c];
     if (k < 0 || (before && before[c] === k)) return;
@@ -278,7 +287,7 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
             <For each={lv().cards}>{(card, k) => (
               <>
                 <Show when={k() === firstOther(lv())}><div class="pdiv"><span title={t('not functions · macros, static_assert, lambdas, calls through pointers')}>{t('not functions · macros, static_assert, lambdas, calls through pointers')}</span></div></Show>
-                <Card card={card} id={`${li}:${k()}`} color={pal(k())} focus={lv().focus === k()} lit={isLit(li, k())} onFocus={() => focusCard(li, k())} onScroll={redraw} />
+                <Card card={card} id={`${li}:${k()}`} color={pal(k())} focus={lv().focus === k()} lit={isLit(li, k())} onFocus={() => { focusCard(li, k()); choose(li, k()); }} onScroll={redraw} />
               </>
             )}</For>
             <Show when={lv().more.length}><div class="more" title={`not shown (preview.max_cards): ${lv().more.join(', ')}`}>+{lv().more.length} more · {lv().more.slice(0, 4).join(', ')}{lv().more.length > 4 ? '…' : ''}</div></Show>
