@@ -31,7 +31,7 @@
   --z-metro-watch-menu: 8; --z-card-link: 8; --z-grid-column-heads: 8;
   --z-run-bars: 9; --z-grid-totals: 9;
   --z-run-bars-tip: 10; --z-grid-corner: 10;
-  --z-grid-tag: 11;
+  --z-grid-tag: 11; --z-edge-nav: 12;
   --z-settings: 20; --z-caption: 20;
   --z-metro-chapters: 21; --z-metro-keys: 21;
   --z-metro-find: 22;
@@ -77,6 +77,12 @@ input, select { font: inherit; color: var(--bright); }
 .lane:hover .lane-go { opacity: 1; pointer-events: auto; }
 .lane-go svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .lane-go:hover { color: var(--bright); border-color: var(--dim); }
+.edgenav { position: absolute; top: 50%; margin-top: -39px; z-index: var(--z-edge-nav); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.edgego { position: relative; width: 22px; height: 22px; padding: 0; border: 1px solid var(--gut); border-radius: 4px; background: var(--pop); color: var(--fg); opacity: .35; pointer-events: auto; transition: opacity .15s; }
+.edgego:hover, .edgego:focus-visible { opacity: 1; }
+.edgego svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.edgego span { position: absolute; right: calc(100% + 6px); top: 50%; margin-top: -9px; height: 18px; line-height: 16px; padding: 0 7px; font: 300 11px/16px var(--ui); color: var(--fg); background: var(--pop); border: 1px solid var(--gut); border-radius: 3px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.edgego:hover span, .edgego:focus-visible span { opacity: 1; }
 .flowv { height: 100%; display: flex; flex-direction: column; }
 .flowb { flex: 1; min-height: 0; }
 .lane1 { flex: none; padding: 8px 22px 2px; }

@@ -14,7 +14,7 @@ import { routesBetween, frameWords, RouteInfo } from '../../shared/flowboxes';
 import StepPreview, { openStep, StepSplit, stepW, setGridPick } from './StepPreview';
 import Magnifier from './Magnifier';
 import LoadBar from './LoadBar';
-import Lane from './Lane';
+import Lane, { EdgeNav, type Edge } from './Lane';
 import { Skyline } from './Sequence';
 
 const GAP = 4;
@@ -454,6 +454,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
   const [tip, setTip] = createSignal<{ x: number; y: number; text: string } | null>(null);
   const follow = (it: number) => { const from = curAt(); go(it); setBack({ at: it, from }); };
   const goBack = () => { const b = back(); if (!b) return; setBack(null); go(b.from); };
+  const goEdge = (where: Edge) => { const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight); scroller.scrollTo({ top: where === 'top' ? 0 : where === 'middle' ? max / 2 : max, behavior: settings()['motion.reduce'] ? 'auto' : 'smooth' }); canvas.focus(); };
   createEffect(on(curAt, (a) => { const b = back(); if (b && a !== b.at) setBack(null); }, { defer: true }));
   const choose = (c: string, r: string) => {
     const p = pick();
@@ -612,6 +613,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
           </div>
           <Magnifier host={() => scroller} source={() => { const z = scroller?.querySelector('.gsz') as HTMLElement | null; if (!z) return null; const r = scroller.getBoundingClientRect(); return { el: z, x: r.left - scroller.scrollLeft, y: r.top - scroller.scrollTop, w: z.offsetWidth, h: z.offsetHeight }; }} />
           <Show when={caption()}><div class="scap"><Show when={caption()!.key}><span class="key">{caption()!.key}</span></Show>{caption()!.what}<Show when={caption()!.why}><span class="why">{caption()!.why}</span></Show></div></Show>
+          <Show when={model()}><EdgeNav go={goEdge} right={14} /></Show>
           <Show when={S()}><Skyline at={cur()?.at ?? 0} changedItems={changedItems()} notes={notesByItem()} onScrub={(it) => { stop(); stepMove({ jump: it }); }} read="" /></Show>
         </div>
       </div>

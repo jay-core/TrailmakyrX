@@ -358,6 +358,8 @@ export async function runSmoke() {
           callEndsRight: ends.filter((e) => e.kind === 'call' && e.side === 'right').length, callOther: ends.filter((e) => e.kind === 'call' && e.side !== 'right').length,
           notPlaced: document.querySelectorAll('.gview .glab.inl').length, follow: { from, went, hook, back: stepNow() }, tracks: trackStats(),
         };
+        const gs = () => document.querySelector('.gview .gscroll') as HTMLElement;
+        report.edgeGrid = await edgeCheck('.gview', () => gs().scrollTop, () => gs().scrollHeight - gs().clientHeight);
         await shot('7b-grid-arrows');
       }
       if (stillOpen) (document.querySelector('.gview') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -529,6 +531,8 @@ export async function runSmoke() {
       await shot('11-metro-columns');
       div?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await sleep(300);
       const kept2 = (() => { try { return localStorage.getItem('metro.col.who'); } catch { return 'error'; } })();
+      const seqin = () => document.querySelector('.seqv .seqin') as HTMLElement | null, shift = () => { const e = seqin(); return e ? -new DOMMatrix(getComputedStyle(e).transform).m42 : NaN; };
+      report.edgeMetro = await edgeCheck('.seqv', shift, () => NaN);
       report.metroColumns = { before: at0, afterDrag: at1, who: [who0, who1, W('.h2', head)], rowFollows: who1 === rowWho1, kept, fitClears: kept2 === null, dividers: document.querySelectorAll('.seqv .mhead .mdiv').length };
     }
     setPage('editor');
@@ -1608,6 +1612,14 @@ async function openGrid() {
   setPage('flow');
   await quiet(() => !!seq() && !settlingNow() && !runStatus() && !indexing() && !/…/.test(status()), 1500, 600000);
   return seq()!;
+}
+
+async function edgeCheck(host: string, pos: () => number, most: () => number) {
+  const box = document.querySelector(host) as HTMLElement | null, nav = box?.querySelector('.edgenav') as HTMLElement | null;
+  if (!box || !nav) return { present: false };
+  const b = box.getBoundingClientRect(), n = nav.getBoundingClientRect(), btns = [...nav.querySelectorAll('.edgego')] as HTMLElement[], at: Record<string, number> = {};
+  for (const w of ['bottom', 'middle', 'top']) { (nav.querySelector(`[data-where="${w}"]`) as HTMLElement | null)?.click(); await new Promise((r) => setTimeout(r, 800)); at[w] = Math.round(pos()); }
+  return { present: true, buttons: btns.length, labels: btns.map((e) => e.querySelector('span')?.textContent), fromRight: Math.round(b.right - n.right), centreDy: Math.round(n.top + n.height / 2 - (b.top + b.height / 2)), opacity: getComputedStyle(btns[0]).opacity, most: Math.round(most()), at };
 }
 
 function trackStats() {

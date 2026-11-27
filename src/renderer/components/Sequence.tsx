@@ -15,7 +15,7 @@ import { hlLine } from '../lib/hlcode';
 import StepPreview, { openStep, StepSplit, junctionPick, setJunctionPick, junctionNav } from './StepPreview';
 import Magnifier from './Magnifier';
 import LoadBar from './LoadBar';
-import Lane, { Pop } from './Lane';
+import Lane, { Pop, EdgeNav, type Edge } from './Lane';
 import SettingChip from './SettingChip';
 import CompareChip from './CompareChip';
 import { junctionsOf, junctionWords, Junction } from '../../shared/junctions';
@@ -227,6 +227,20 @@ export default function Sequence(props: { switcher: JSX.Element }) {
     const target = g.Y(c.at) - viewH() * 0.36;
     return Math.max(0, Math.min(target + manual(), g.height + 120 - viewH()));
   });
+  let edgeFrame = 0;
+  function goEdge(where: Edge) {
+    const g = geom(), c = cur();
+    if (!g || !c) return;
+    const target = g.Y(c.at) - viewH() * 0.36, most = Math.max(0, g.height + 120 - viewH()), from = scroll() - target;
+    const want = (where === 'top' ? 0 : where === 'middle' ? most / 2 : most) - target;
+    cancelAnimationFrame(edgeFrame);
+    canvas.focus();
+    if (reduce()) { setManual(want); return; }
+    const t0 = performance.now(), D = 420;
+    const tick = (t: number) => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); setManual(from + (want - from) * e); if (k < 1) edgeFrame = requestAnimationFrame(tick); };
+    edgeFrame = requestAnimationFrame(tick);
+  }
+  onCleanup(() => cancelAnimationFrame(edgeFrame));
   const visible = createMemo(() => {
     const g = geom();
     if (!g) return [] as number[];
@@ -1098,6 +1112,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
               <input class="snoteedit" type="text" value={notesByItem()[cur()!.at] ?? ''} placeholder="kept with this step and its shared link" ref={(el) => setTimeout(() => el.focus())}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { setNote(cur()!.at, e.currentTarget.value); setNoteOpen(false); canvas.focus(); } if (e.key === 'Escape') { setNoteOpen(false); canvas.focus(); } }} /></div>
           </Show>
+          <Show when={S() && geom()}><EdgeNav go={goEdge} right={SPINE + 8} /></Show>
           <Show when={skyOn() && S() && geom()}>
             <Skyline at={cur()?.at ?? 0} changedItems={changedItems()} notes={notesByItem()} onScrub={(it) => go({ jump: it }, true)}
               read={readCount() && readCount()!.n > 1 ? `read ${readCount()!.n} of ${readCount()!.of}` : ''} />
