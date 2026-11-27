@@ -4,6 +4,7 @@ import { symbols, enclosingFunction, callItemAt, outgoing, inProject, projectRoo
 import { parseCpp, offsetOf, lineOf } from '../../shared/flowcore';
 import { states, settings } from './store';
 import { mergeLevel, keepsDeeper } from '../../shared/levelmerge';
+import { pool, poolMap } from './pool';
 
 export type CardKind = 'call' | 'macro' | 'assert' | 'lambda' | 'indirect';
 export interface Card {
@@ -94,7 +95,7 @@ function parsed(file: string, text: string) {
 const posAt = (text: string, off: number): Pos => { const line = lineOf(text, off); return { line, character: off - offsetOf(text, line, 0) }; };
 const NOT_CALLS = new Set(['sizeof', 'alignof', 'decltype', 'typeid', 'noexcept', 'static_cast', 'dynamic_cast', 'const_cast', 'reinterpret_cast', 'return', 'if', 'while', 'for', 'switch']);
 
-async function otherCards(caller: CallItem, calls: Card[], includeStd: boolean): Promise<Card[]> {
+export async function otherCards(caller: CallItem, calls: Card[], includeStd: boolean): Promise<Card[]> {
   const file = uriToFile(caller.uri);
   const body = await withBody(caller);
   const text = (await fileLines(file)).join('\n');
@@ -120,9 +121,10 @@ async function otherCards(caller: CallItem, calls: Card[], includeStd: boolean):
     out.push(await mk('assert', 'static_assert', file, l0, Math.min(l1, l0 + 8), { start: posAt(text, a.from), end: posAt(text, a.from + 13) }, posAt(text, a.from)));
   }
   const byDef = new Map<string, Card>();
-  for (const st of sites) {
-    const range = { start: posAt(text, st.at), end: posAt(text, st.end) };
-    const def = await definitionAt(file, range.start);
+  const ranges = sites.map((st) => ({ start: posAt(text, st.at), end: posAt(text, st.end) }));
+  const defs = await poolMap(ranges, 8, (r) => definitionAt(file, r.start));
+  for (let i = 0; i < sites.length; i++) {
+    const st = sites[i], range = ranges[i], def = defs[i];
     if (!def || (!includeStd && !inProject(def.file))) continue;
     const key = `${def.file}:${def.line}`;
     const seen = byDef.get(key);
@@ -310,6 +312,13 @@ export async function measureDepth(card: Card): Promise<void> {
 }
 const depthItems = new Map<string, CallItem>();
 export async function remeasureDepths(): Promise<void> {
+  const shown = new Set(levels().flatMap((l) => l.cards.map((c) => c.key)));
+  const gone = [...depthItems.keys()].filter((k) => !shown.has(k));
+  if (gone.length) {
+    const d = { ...depths() };
+    for (const k of gone) { depthItems.delete(k); depthCache.delete(k); delete d[k]; }
+    setDepths(d);
+  }
   for (const [k, item] of [...depthItems]) {
     const d = await depthOf(item);
     if (!depthItems.has(k)) continue;
@@ -356,8 +365,3 @@ async function depthOf(root: CallItem): Promise<Depth> {
   return { depth, fns: opened.size - 1, capped };
 }
 export const clearDepths = () => { depthCache.clear(); depthItems.clear(); setDepths({}); };
-
-async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<unknown>) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
-}

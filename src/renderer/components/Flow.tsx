@@ -7,7 +7,7 @@ import Programs from './Programs';
 import { root, files, flash, restartLsp } from '../lib/store';
 import { api } from '../lib/api';
 import { refreshTree } from './FilesPane';
-import { indexEpoch, lspState } from '../lib/lsp';
+import { indexEpoch, lspState, editTick } from '../lib/lsp';
 import Sequence from './Sequence';
 import GridView from './GridView';
 
@@ -15,7 +15,7 @@ export default function Flow() {
   onMount(ensureBuilt);
   createEffect(on([lspState, root], () => rebuild(), { defer: true }));
   createEffect(on(indexEpoch, () => rebuildSettled(), { defer: true }));
-  createEffect(on([seq, () => files.list.map((f) => `${f.path}:${f.dirty}`).join('|')], () => refreshChanged()));
+  createEffect(on([seq, () => files.list.map((f) => `${f.path}:${f.dirty}`).join('|'), editTick], () => refreshChanged()));
   const refresh = async () => {
     refreshTree();
     if (await api.lsp.stale()) { flash('compile_commands.json changed: clangd reads the project again', 5000); await restartLsp(); }

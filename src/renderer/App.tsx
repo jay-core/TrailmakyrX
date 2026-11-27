@@ -4,17 +4,17 @@ import Editor from './components/Editor';
 import Preview from './components/Preview';
 import FilesPane, { refreshTree } from './components/FilesPane';
 import SearchPanel from './components/SearchPanel';
-import { searchOpen, openSearch } from './lib/search';
+import { searchOpen } from './lib/search';
 import Settings from './components/Settings';
 import Flow from './components/Flow';
 import { api } from './lib/api';
-import { settings, files, page, setPage, settingsOpen, setSettingsOpen, toasts, dropToast, settleToasts, info, setInfo, applySettings, restoreSession, openFolder, onDiskChange, saveAll, root, flash } from './lib/store';
+import { previewOn, files, page, setPage, settingsOpen, toasts, dropToast, settleToasts, setInfo, applySettings, restoreSession, openFolder, onDiskChange, root, flash } from './lib/store';
 import { invalidateText } from './lib/preview';
 import { invalidateFlowText } from './lib/flow';
 import { invalidateSeqText } from './lib/seqtext';
 import { forgetDefinitionsIn } from './lib/lsp';
 import Palette from './components/Palette';
-import { palette, quickOpen, commandPalette, goToSymbol, rename, quickFix, findReferences, newFile, openFileDialog, saveAs, closeActive } from './lib/actions';
+import { palette, commandForKey } from './lib/actions';
 import AppMenu from './components/AppMenu';
 import AppBar from './components/AppBar';
 import CompilerWindow, { compilerOpen } from './components/CompilerWindow';
@@ -29,7 +29,6 @@ export default function App() {
   const [filesW, setFilesW] = createSignal(180);
   let body!: HTMLDivElement, overlay!: SVGSVGElement, code!: HTMLDivElement;
   let redraw = () => {};
-  const previewOn = () => settings()['preview.enabled'] !== false;
   createEffect(on(previewOn, (on) => { if (!on && overlay) overlay.innerHTML = ''; }, { defer: true }));
 
   onMount(async () => {
@@ -43,6 +42,7 @@ export default function App() {
     applySettings(s.settings, s.problems);
     api.settings.onChange((x: any) => applySettings(x.settings, x.problems));
     api.fs.onChange((paths) => { for (const p of paths) { invalidateText(p); invalidateFlowText(p); invalidateSeqText(p); forgetDefinitionsIn(p); onDiskChange(p); } refreshTree(); });
+    api.fs.onWatchStopped((why) => flash(`changes made outside SkyCodeX are no longer noticed in this folder (${why}) · open the folder again to retry`, 8000));
     if (s.problems.length) flash(`settings.toml: ${s.problems[0].message}${s.problems.length > 1 ? ` (+${s.problems.length - 1} more)` : ''}`, 8000);
     if ((i as any).fallbackReason) flash((i as any).fallbackReason, 12000);
     if ((i as any).smoke && (i as any).scenario === 'start') { setStartOpen(true); return; }
@@ -52,22 +52,8 @@ export default function App() {
   });
 
   const onKey = (e: KeyboardEvent) => {
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key === ',') { e.preventDefault(); setSettingsOpen(true); }
-    else if (mod && e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveAll(); }
-    else if (mod && e.key.toLowerCase() === 'o' && !e.shiftKey) { e.preventDefault(); api.fs.pickFolder().then((p) => p && openFolder(p as string)); }
-    else if (mod && e.key.toLowerCase() === 'o' && e.shiftKey) { e.preventDefault(); openFileDialog(); }
-    else if (mod && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); newFile(); }
-    else if (mod && e.key.toLowerCase() === 's' && e.shiftKey && !e.altKey) { e.preventDefault(); saveAs(); }
-    else if (mod && e.key.toLowerCase() === 'w' && !e.shiftKey) { e.preventDefault(); closeActive(); }
-    else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openSearch(); }
-    else if (mod && e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); commandPalette(); }
-    else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); quickOpen(); }
-    else if (mod && e.key.toLowerCase() === 't') { e.preventDefault(); goToSymbol(); }
-    else if (mod && e.key === '.') { e.preventDefault(); quickFix(); }
-    else if (e.key === 'F2') { e.preventDefault(); rename(); }
-    else if (e.shiftKey && e.key === 'F12') { e.preventDefault(); findReferences(); }
-    else if (mod && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); api.settings.set('preview.enabled', !previewOn()); }
+    const c = commandForKey(e);
+    if (c) { e.preventDefault(); c.run(); }
   };
   onMount(() => window.addEventListener('keydown', onKey));
   onMount(() => { for (const ev of ['keydown', 'pointerdown'] as const) window.addEventListener(ev, settleToasts, true); });
@@ -81,7 +67,6 @@ export default function App() {
   });
   onCleanup(() => { for (const ev of ['keydown', 'pointerdown'] as const) window.removeEventListener(ev, settleToasts, true); });
   onCleanup(() => window.removeEventListener('keydown', onKey));
-  window.addEventListener('beforeunload', () => {  });
 
   return (
     <div class="app">
@@ -112,7 +97,6 @@ export default function App() {
       <Show when={toasts().length}><div class="toasts">
         <For each={toasts()}>{(m) => <div class="toastrow"><div class="toast" role="status" aria-live="polite">{m.msg}</div><button class="tx" title="close this message" aria-label="close this message" onClick={() => dropToast(m.id)}>×</button></div>}</For>
       </div></Show>
-      <Show when={info()?.smoke}>{null}</Show>
     </div>
   );
 }

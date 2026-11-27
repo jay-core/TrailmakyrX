@@ -1,6 +1,7 @@
 import type { Seq, StepNumber, Finding } from './flowseq';
 import { leadingComment, findings, kidsOf } from './flowseq';
 import type { RunFrame } from './flowrun';
+import { matchParen, maskQuoted } from './parens';
 
 export type Tone = '' | 'ok' | 'warn' | 'thread' | 'link' | 'comment';
 export interface Note { text: string; tone: Tone; title?: string }
@@ -24,9 +25,8 @@ export function callAt(line: string, at: number, name: string): string | null {
   while (j < line.length && /[\w:~.>-]/.test(line[j]) && line[j] !== '(') j++;
   while (j < line.length && line[j] === ' ') j++;
   if (line[j] !== '(') return null;
-  let depth = 0, k = j;
-  for (; k < line.length; k++) { if (line[k] === '(') depth++; else if (line[k] === ')' && --depth === 0) break; }
-  return depth === 0 && k < line.length ? line.slice(i, k + 1) : `${line.slice(i).trimEnd()} …`;
+  const k = matchParen(line, j);
+  return k >= 0 ? line.slice(i, k + 1) : `${line.slice(i).trimEnd()} …`;
 }
 
 export function resultOf(before: string, after: string): { text: string; tone: Tone } | null {
@@ -36,10 +36,11 @@ export function resultOf(before: string, after: string): { text: string; tone: T
   if (asg && !/[=!<>]=$/.test(b)) return { text: `→ ${asg[1]}`, tone: '' };
   if (/\bfor\s*\(.*:\s*$/.test(before)) return { text: '→ each item', tone: '' };
   let depth = 0, start = 0;
+  const mb = maskQuoted(b);
   for (let i = b.length - 1; i >= 0; i--) {
-    if (b[i] === ')') depth++;
-    else if (depth === 0 && (b[i] === '{' || b[i] === ';')) { start = i + 1; break; }
-    else if (b[i] === '(' && depth-- === 0) {
+    if (mb[i] === ')') depth++;
+    else if (depth === 0 && (mb[i] === '{' || mb[i] === ';')) { start = i + 1; break; }
+    else if (mb[i] === '(' && depth-- === 0) {
       const head = b.slice(0, i).trimEnd(), word = /([A-Za-z_][\w:]*)$/.exec(head)?.[1] ?? '';
       if (/^(if|while|switch)$/.test(word)) return { text: '→ the condition', tone: '' };
       if (word && word !== 'for') return { text: `→ argument of ${word}`, tone: '' };
@@ -186,10 +187,10 @@ export function detailCard(s: Seq, at: number, cell: number[] | null, cur: numbe
   };
   const shown = (cell ?? (r.kind === 'step' || r.kind === 'ref' ? all : [at])).map(callOf);
   let caller: DetailCard['caller'] = null;
+  const m = metroRow(s, at, nums, lines);
   if (callerRow && r.caller != null) {
     const makes = new Map<string, number[]>();
     for (const i of ix.made.get(callerRow.key) ?? []) { const x = R[s.items[i]], n = short(x.kind === 'ref' && x.ref != null ? R[x.ref].name : x.name), l = makes.get(n); if (l) l.push(i + 1); else makes.set(n, [i + 1]); }
-    const m = metroRow(s, at, nums, lines);
     caller = { name: short(callerRow.name), fn: nums[s.itemOf[r.caller]]?.fn ?? callerRow.n, file: callerRow.file, line: callerRow.line + 1, makes: [...makes].map(([name, steps]) => ({ name, steps })), inside: m.inside };
   }
   const L = lines(fnRow.file), text = L && fnRow.lines ? L.slice(fnRow.start, fnRow.start + fnRow.lines) : [];
@@ -198,7 +199,6 @@ export function detailCard(s: Seq, at: number, cell: number[] | null, cur: numbe
   const itsCalls = new Map<string, number[]>();
   for (const i of ix.made.get(key) ?? []) { const x = R[s.items[i]], n = short(x.kind === 'ref' && x.ref != null ? R[x.ref].name : x.name), l = itsCalls.get(n); if (l) l.push(i + 1); else itsCalls.set(n, [i + 1]); }
   const fx = s.run.effects?.[key];
-  const m = metroRow(s, at, nums, lines);
   const pure = m.notes.some((n) => n.text === 'pure') ? 'yes: no outside state, and every call it makes is pure'
     : !fx ? 'not known' : fx.writes.length || fx.globalWrites.length || fx.globalReads.length || fx.locks.length || fx.allocates.length || fx.throws.length ? 'no: it touches outside state (above)'
     : libraryCalls(s, fnRowIdx, lines).length ? 'not marked: its library calls aren’t checked' : 'not marked: a function it calls isn’t pure';

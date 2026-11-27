@@ -5,6 +5,7 @@ import { query, runSearch, result, closeSearch } from '../lib/search';
 import { Marked } from './FilesPane';
 import { SKIPPED_NOTE } from '../../shared/search';
 import { t } from '../lib/i18n';
+import { pushTo } from '../../shared/maps';
 
 const STEP = 3000;
 
@@ -14,7 +15,7 @@ export default function SearchPanel() {
   const rel = (f: string) => (f.startsWith(root() + '/') ? f.slice(root().length + 1) : f);
   const groups = createMemo(() => {
     const g = new Map<string, number[]>();
-    result.hits.slice(0, shown()).forEach((h, i) => g.set(h.file, [...(g.get(h.file) ?? []), i]));
+    result.hits.slice(0, shown()).forEach((h, i) => pushTo(g, h.file, i));
     return [...g];
   });
   const open = (i: number) => { const h = result.hits[i]; if (h) { closeSearch(); openFile(h.file, { line: h.line, character: h.col }); } };

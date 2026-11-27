@@ -3,9 +3,11 @@ import { entries, lane, setLane, setPrograms, status, isChosen, exclusive } from
 import { connectPrograms, resolveEntry } from '../lib/flow';
 import { root } from '../lib/store';
 import { api, basename } from '../lib/api';
-import { matchesIn } from '../../shared/search';
+import { matcher, matchesIn } from '../../shared/search';
 import { Marked } from './FilesPane';
 import LoadBar from './LoadBar';
+import { pushTo } from '../../shared/maps';
+import { focusOnMount } from '../lib/motion';
 
 const FIRST = 3;
 
@@ -13,12 +15,12 @@ export default function Programs(props: { switcher: unknown }) {
   const [q, setQ] = createSignal(''), [open, setOpen] = createSignal<Set<string>>(new Set()), [sel, setSel] = createSignal(0);
   const top = (rel: string) => (rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : '.');
   const groups = createMemo(() => {
-    const qq = q().trim(), g = new Map<string, number[]>();
+    const qq = q().trim(), re = matcher(qq), g = new Map<string, number[]>();
     entries().forEach((e, i) => {
       if (!qq && i === lane()) return;
-      if (qq && !matchesIn(`${e.label} ${e.rel}`, qq, 1).length) return;
+      if (qq && !matchesIn(`${e.label} ${e.rel}`, re, 1).length) return;
       const k = top(e.rel);
-      g.set(k, [...(g.get(k) ?? []), i]);
+      pushTo(g, k, i);
     });
     return [...g].map(([k, list]) => ({ k, list, shown: qq || open().has(k) ? list : list.slice(0, FIRST) }));
   });
@@ -28,8 +30,8 @@ export default function Programs(props: { switcher: unknown }) {
   const [sharedAll, setSharedAll] = createSignal(false), [left, setLeft] = createSignal(0);
   const [links, setLinks] = createSignal<{ busy: string; starts: string[]; shared: { file: string; by: string[] }[]; of: number; error?: string } | null>(null);
   async function connect() {
-    const qq = q().trim();
-    const every = entries().map((e, i) => ({ e, i })).filter(({ e }) => e.kind !== 'interrupt' && (!qq || matchesIn(`${e.label} ${e.rel}`, qq, 1).length)), list = every.slice(0, CONNECT_MAX);
+    const qq = q().trim(), re = matcher(qq);
+    const every = entries().map((e, i) => ({ e, i })).filter(({ e }) => e.kind !== 'interrupt' && (!qq || matchesIn(`${e.label} ${e.rel}`, re, 1).length)), list = every.slice(0, CONNECT_MAX);
     setLeft(every.length - list.length);
     if (list.length < 2) { setLinks({ busy: '', starts: [], shared: [], of: list.length }); return; }
     setSharedAll(false);
@@ -77,7 +79,7 @@ export default function Programs(props: { switcher: unknown }) {
         </div>
         <div class="progs" onKeyDown={key}>
           <div class="q"><span style={{ color: 'var(--dim)' }}>⌕</span>
-            <input value={q()} placeholder="find a program — name or folder, any case" spellcheck={false} ref={(el) => setTimeout(() => el.focus())}
+            <input value={q()} placeholder="find a program — name or folder, any case" spellcheck={false} ref={focusOnMount}
               onInput={(e) => { setQ(e.currentTarget.value); setSel(0); }} onKeyDown={(e) => { if (e.key === 'Escape' && q()) { e.stopPropagation(); setQ(''); } }} />
           </div>
           <Show when={links()}>{(l) => (

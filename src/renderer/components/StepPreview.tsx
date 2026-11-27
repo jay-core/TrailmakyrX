@@ -10,6 +10,7 @@ import SeqCode, { CodeCall } from './SeqCode';
 import { hwheel } from '../lib/hwheel';
 import { stepLinks, sourceOf } from '../../shared/gridlinks';
 import { junctionWords, Junction } from '../../shared/junctions';
+import { readNumber, keepText } from '../lib/persist';
 
 const short = (n: string) => n.replace(/^.*::(?=[^:]+$)/, '');
 const escH = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -23,15 +24,15 @@ export const [junctionPick, setJunctionPick] = createSignal<Junction | null>(nul
 export const junctionNav: { next?: (dir: number) => void; whatIf?: (j: Junction) => { ask: string; go: () => void } | null } = {};
 
 const CARD_KEY = 'flow.cardH', CARD_MIN = 170, CODE_MIN = 110;
-const savedCard = (() => { try { const v = Number(localStorage.getItem(CARD_KEY)); return v >= CARD_MIN ? v : 260; } catch { return 260; } })();
+const savedCard = readNumber(CARD_KEY, (v) => v >= CARD_MIN, 260);
 const [cardH, setCardH] = createSignal(savedCard);
 
 const WIDTH_KEY = 'litho.flow.codeW';
-const savedW = (() => { try { const v = Number(localStorage.getItem(WIDTH_KEY)); return v >= 280 ? v : 440; } catch { return 440; } })();
+const savedW = readNumber(WIDTH_KEY, (v) => v >= 280, 440);
 export const [stepW, setStepW] = createSignal(savedW);
 export function StepSplit() {
   return <Split onDrag={(dx) => setStepW(Math.round(Math.max(280, Math.min(window.innerWidth - 420, stepW() - dx))))}
-    onEnd={() => { try { localStorage.setItem(WIDTH_KEY, String(stepW())); } catch {  } }} />;
+    onEnd={() => keepText(WIDTH_KEY, String(stepW()))} />;
 }
 
 export function openStep() {
@@ -172,7 +173,7 @@ export default function StepPreview() {
     try { el.setPointerCapture(e.pointerId); } catch {  }
     el.classList.add('drag');
     const move = (m: PointerEvent) => setCardH(Math.round(Math.max(CARD_MIN, Math.min(maxCard(), h0 - (m.clientY - y0)))));
-    const up = () => { el.classList.remove('drag'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); try { localStorage.setItem(CARD_KEY, String(cardH())); } catch {  } };
+    const up = () => { el.classList.remove('drag'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); keepText(CARD_KEY, String(cardH())); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
   onCleanup(() => cancelAnimationFrame(raf));

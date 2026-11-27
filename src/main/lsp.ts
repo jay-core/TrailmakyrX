@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { atomicWrite } from './files';
 import { createHash } from 'node:crypto';
 import { commandFor, Compiler } from './compilers';
+import { readCompileDb, type CompileEntry } from './compiledb';
+import { SCAN_SKIP as SKIP_DIR } from '../shared/skips';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; method: string; timer?: NodeJS.Timeout };
 const REQUEST_MS = 60_000, INITIALIZE_MS = 120_000;
@@ -64,36 +66,36 @@ export function ccStamp(root: string): string {
   try { return `${d}@${fs.statSync(path.join(d, 'compile_commands.json')).mtimeMs}`; } catch { return ''; }
 }
 
-const SKIP_DIR = /^(\.|node_modules$|__pycache__$|language_packs$|third[_-]?party$|vendor$)/i;
 const SOURCE = /\.(c|cc|cpp|cxx|c\+\+|m|mm)$/i, HEADER = /\.(h|hh|hpp|hxx|h\+\+|inl|ipp|tcc|tpp)$/i;
 const MAX_SOURCES = 20000;
 
-export function scanProject(root: string): { sources: string[]; headerDirs: string[]; deeper: boolean } {
+export async function scanProject(root: string): Promise<{ sources: string[]; headerDirs: string[]; deeper: boolean }> {
   const sources: string[] = [], headerDirs: string[] = [];
   let level = [root], depth = 0;
   for (; level.length && depth < 12 && sources.length < MAX_SOURCES; depth++) {
+    const lists = await Promise.all(level.map((dir) => fs.promises.readdir(dir, { withFileTypes: true }).catch(() => null)));
     const next: string[] = [];
-    for (const dir of level) {
+    level.forEach((dir, i) => {
+      const entries = lists[i];
+      if (!entries) return;
       let hasHeader = false;
-      let entries: fs.Dirent[] = [];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
       for (const e of entries) {
         if (e.isDirectory()) { if (!SKIP_DIR.test(e.name)) next.push(path.join(dir, e.name)); }
         else if (SOURCE.test(e.name)) { if (sources.length < MAX_SOURCES) sources.push(path.join(dir, e.name)); }
         else if (!hasHeader && HEADER.test(e.name)) hasHeader = true;
       }
       if (hasHeader) headerDirs.push(dir);
-    }
+    });
     level = next.sort();
   }
   return { sources: sources.sort(), headerDirs, deeper: depth >= 12 && level.length > 0 };
 }
-export let dbNote = '';
 
-export function ensureCompileCommands(root: string, stateDir: string, compiler?: Pick<Compiler, 'kind' | 'cxx' | 'cc' | 'include'> | null): string | null {
-  dbNote = '';
+export type ClangdCompiler = Pick<Compiler, 'kind' | 'cxx' | 'cc' | 'include'>;
+
+export async function ensureCompileCommands(root: string, stateDir: string, compiler?: ClangdCompiler | null): Promise<{ dir: string; note: string } | null> {
   if (!root || findCompileCommands(root)) return null;
-  const { sources, headerDirs, deeper } = scanProject(root);
+  const { sources, headerDirs, deeper } = await scanProject(root);
   if (!sources.length) return null;
   const own = path.join(root, 'compile_flags.txt');
   const flags = fs.existsSync(own)
@@ -104,29 +106,21 @@ export function ensureCompileCommands(root: string, stateDir: string, compiler?:
   const out = path.join(dir, 'compile_commands.json'), text = JSON.stringify(db, null, 1);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(out) || fs.readFileSync(out, 'utf8') !== text) atomicWrite(out, text);
-  dbNote = ['SkyCodeX wrote the build commands itself: folders named third_party, third-party or vendor are left out',
+  const note = ['SkyCodeX wrote the build commands itself: folders named third_party, third-party or vendor are left out',
     sources.length >= MAX_SOURCES ? `it stopped at ${MAX_SOURCES.toLocaleString()} source files` : '', deeper ? 'folders deeper than 12 levels are left out' : '',
     !fs.existsSync(own) && headerDirs.length + 1 > 400 ? `only the first 400 of ${headerDirs.length + 1} header folders are searched` : ''].filter(Boolean).join(' · ');
-  return dir;
+  return { dir, note };
 }
 
-export type CompileEntry = { directory: string; file: string; arguments?: string[]; command?: string; output?: string };
-export function readCompileDb(dir: string): CompileEntry[] {
-  const f = path.join(dir, 'compile_commands.json');
-  let db: unknown;
-  try { db = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error(`${f} can't be read: ${(e as Error).message}`); }
-  if (!Array.isArray(db)) throw new Error(`${f} is not a list of compile commands`);
-  return db as CompileEntry[];
-}
+export { readCompileDb, type CompileEntry };
 
-export function writeSettingDb(inUse: string, flags: string[], dir: string): string {
+export function writeSettingDb(inUse: string, flags: string[], dir: string, platform: NodeJS.Platform = process.platform): string {
   const db = readCompileDb(inUse);
-  const q = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+  const withFlags = (a: string[]) => { const k = a.indexOf('--'); a.splice(k < 0 ? a.length : k, 0, ...flags); return a; };
   const out = db.map((e) => {
-    if (e.arguments) { const a = [...e.arguments], k = a.indexOf('--'); a.splice(k < 0 ? a.length : k, 0, ...flags); return { ...e, arguments: a }; }
-    const c = e.command ?? '', k = c.indexOf(' -- ');
-    const add = flags.map(q).join(' ');
-    return { ...e, command: k < 0 ? `${c} ${add}` : `${c.slice(0, k)} ${add}${c.slice(k)}` };
+    if (e.arguments) return { ...e, arguments: withFlags([...e.arguments]) };
+    const { command, ...rest } = e;
+    return { ...rest, arguments: withFlags(splitCommand(command ?? '', platform)) };
   });
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'compile_commands.json'), text = JSON.stringify(out, null, 1);
@@ -142,9 +136,40 @@ export function otherCompileDbs(root: string, inUse: string | null): string[] {
   return out.sort();
 }
 
+function frameReader(onBody: (body: string) => void): (d: Buffer) => void {
+  let buf: Buffer = Buffer.alloc(0), pending: Buffer[] = [], pendingLen = 0, want = 0;
+  return (d) => {
+    pending.push(d); pendingLen += d.length;
+    if (buf.length + pendingLen < want) return;
+    buf = !buf.length && pending.length === 1 ? pending[0] : Buffer.concat([buf, ...pending], buf.length + pendingLen);
+    pending = []; pendingLen = 0; want = 0;
+    for (;;) {
+      const sep = buf.indexOf('\r\n\r\n');
+      if (sep < 0) return;
+      const m = buf.subarray(0, sep).toString().match(/Content-Length:\s*(\d+)/i);
+      if (!m) { buf = buf.subarray(sep + 4); continue; }
+      const end = sep + 4 + Number(m[1]);
+      if (buf.length < end) { want = end; return; }
+      const body = buf.subarray(sep + 4, end).toString('utf8');
+      buf = buf.subarray(end);
+      onBody(body);
+    }
+  };
+}
+
+export interface ClangdStart {
+  stateDir?: string;
+  compiler?: ClangdCompiler | null;
+  env?: Record<string, string>;
+  drivers?: (ccDir: string) => string[];
+  ccDir?: string;
+  ownDb?: boolean;
+  check?: boolean;
+}
+
 export class LspClient {
   private proc: ChildProcess | null = null;
-  private buf = Buffer.alloc(0);
+  private gen = 0;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   ready: Promise<unknown> | null = null;
@@ -161,22 +186,30 @@ export class LspClient {
 
   ccDir: string | null = null;
   ccSeen = '';
+  ownDb = false;
+  dbNote = '';
   ccChanged(root: string): boolean { return ccStamp(root) !== this.ccSeen; }
 
-  start(clangd: string, root: string, extraArgs: string[], stateDir?: string, compiler?: Pick<Compiler, 'kind' | 'cxx' | 'cc' | 'include'> | null, env?: Record<string, string>, drivers: (ccDir: string) => string[] = () => [], ccOverride?: string, check = false): Promise<unknown> {
-    const args = check ? ['--background-index=false', '--header-insertion=never', '--log=error', '--pch-storage=memory']
+  async start(clangd: string, root: string, extraArgs: string[], o: ClangdStart = {}): Promise<unknown> {
+    const gen = ++this.gen;
+    const args = o.check ? ['--background-index=false', '--header-insertion=never', '--log=error', '--pch-storage=memory']
       : ['--background-index', '--background-index-priority=low', '--header-insertion=never', '--log=error', '--pch-storage=memory'];
-    if (check) extraArgs = extraArgs.filter((a) => !/^--background-index/.test(a));
-    let cc = ccOverride ?? findCompileCommands(root);
-    const own = !!cc;
-    if (!cc && stateDir) { try { cc = ensureCompileCommands(root, stateDir, compiler); } catch (e) { this.onLog(`compile database: ${e}`); } }
+    if (o.check) extraArgs = extraArgs.filter((a) => !/^--background-index/.test(a));
+    let cc = o.ccDir ?? findCompileCommands(root), note = '';
+    const own = o.ownDb ?? !!cc;
+    if (!cc && o.stateDir) {
+      try { const made = await ensureCompileCommands(root, o.stateDir, o.compiler); if (made) ({ dir: cc, note } = made); } catch (e) { this.onLog(`compile database: ${e}`); }
+      if (gen !== this.gen) throw new Error(`${this.name} restarted`);
+    }
     this.ccDir = cc;
+    this.ownDb = own;
+    this.dbNote = note;
     this.ccSeen = ccStamp(root);
     if (cc) args.push(`--compile-commands-dir=${cc}`);
-    const q = [...(compiler && compiler.kind !== 'msvc' ? [compiler.cxx, compiler.cc] : []), ...(own && cc ? drivers(cc) : [])];
+    const q = [...(o.compiler && o.compiler.kind !== 'msvc' ? [o.compiler.cxx, o.compiler.cc] : []), ...(own && cc && o.drivers ? o.drivers(cc) : [])];
     if (q.length) args.push(`--query-driver=${[...new Set(q)].join(',')}`);
     args.push(...extraArgs);
-    return this.startServer(clangd, args, root, { initializationOptions: { clangdFileStatus: true }, env, diagnostics: check ? { codeActionsInline: true, versionSupport: true } : undefined });
+    return this.startServer(clangd, args, root, { initializationOptions: { clangdFileStatus: true }, env: o.env, diagnostics: o.check ? { codeActionsInline: true, versionSupport: true } : undefined });
   }
 
   startServer(cmd: string, args: string[], root: string, opts: { env?: Record<string, string>; name?: string; initializationOptions?: unknown; settings?: Record<string, unknown>; diagnostics?: Record<string, unknown> } = {}): Promise<unknown> {
@@ -185,7 +218,7 @@ export class LspClient {
     this.settings = opts.settings ?? {};
     const p = spawn(cmd, args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...opts.env } });
     this.proc = p;
-    p.stdout!.on('data', (d: Buffer) => this.onData(d));
+    p.stdout!.on('data', frameReader((body) => { if (this.proc === p) this.onBody(body); }));
     p.stderr!.on('data', (d: Buffer) => this.onLog(d.toString()));
     p.on('exit', (code) => {
       if (this.proc !== p) return;
@@ -235,16 +268,19 @@ export class LspClient {
   }
 
   stop(): void {
+    this.gen++;
     const p = this.proc;
     if (!p) return;
     try { this.notify('exit', null); } catch {  }
     p.removeAllListeners('exit');
     p.stdout?.removeAllListeners('data');
     p.stderr?.removeAllListeners('data');
+    const force = setTimeout(() => { if (p.exitCode === null && p.signalCode === null) { try { p.kill('SIGKILL'); } catch {  } } }, 3000);
+    force.unref?.();
+    p.once('exit', () => clearTimeout(force));
     p.kill();
     this.proc = null;
     this.failAll(`${this.name} restarted`);
-    this.buf = Buffer.alloc(0);
   }
 
   private failAll(why: string): void {
@@ -282,29 +318,18 @@ export class LspClient {
     this.send({ jsonrpc: '2.0', method, params });
   }
 
-  private onData(d: Buffer): void {
-    this.buf = Buffer.concat([this.buf, d]);
-    for (;;) {
-      const sep = this.buf.indexOf('\r\n\r\n');
-      if (sep < 0) return;
-      const m = this.buf.subarray(0, sep).toString().match(/Content-Length:\s*(\d+)/i);
-      if (!m) { this.buf = this.buf.subarray(sep + 4); continue; }
-      const len = Number(m[1]);
-      if (this.buf.length < sep + 4 + len) return;
-      const body = this.buf.subarray(sep + 4, sep + 4 + len).toString('utf8');
-      this.buf = this.buf.subarray(sep + 4 + len);
-      let msg: { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } };
-      try { msg = JSON.parse(body); } catch { continue; }
-      if (msg.method !== undefined && msg.id !== undefined) this.answerServerRequest(msg.id, msg.method, msg.params);
-      else if (msg.method !== undefined) this.onNotify(msg.method, msg.params);
-      else if (msg.id !== undefined) {
-        const q = this.pending.get(msg.id);
-        if (!q) continue;
-        clearTimeout(q.timer);
-        this.pending.delete(msg.id);
-        if (msg.error) q.reject(new Error(`${q.method}: ${msg.error.message}`));
-        else q.resolve(msg.result ?? null);
-      }
+  private onBody(body: string): void {
+    let msg: { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } };
+    try { msg = JSON.parse(body); } catch { return; }
+    if (msg.method !== undefined && msg.id !== undefined) this.answerServerRequest(msg.id, msg.method, msg.params);
+    else if (msg.method !== undefined) this.onNotify(msg.method, msg.params);
+    else if (msg.id !== undefined) {
+      const q = this.pending.get(msg.id);
+      if (!q) return;
+      clearTimeout(q.timer);
+      this.pending.delete(msg.id);
+      if (msg.error) q.reject(new Error(`${q.method}: ${msg.error.message}`));
+      else q.resolve(msg.result ?? null);
     }
   }
 
@@ -326,7 +351,33 @@ const FRAGMENT = /\.(def|inc)$/i;
 
 export interface HeaderCommand { workingDirectory: string; compilationCommand: string[] }
 
-export function splitCommand(cmd: string): string[] {
+function splitWindowsCommand(cmd: string): string[] {
+  const out: string[] = [];
+  let cur = '', q = false, any = false;
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (c === '\\') {
+      let n = 1;
+      while (cmd[i + n] === '\\') n++;
+      if (cmd[i + n] !== '"') { cur += '\\'.repeat(n); i += n - 1; continue; }
+      cur += '\\'.repeat(n >> 1);
+      i += n;
+      if (n & 1) cur += '"'; else { q = !q; any = true; }
+      continue;
+    }
+    if (c === '"') {
+      if (q && cmd[i + 1] === '"') { cur += '"'; i++; continue; }
+      q = !q; any = true; continue;
+    }
+    if (!q && /\s/.test(c)) { if (cur || any) out.push(cur); cur = ''; any = false; continue; }
+    cur += c;
+  }
+  if (cur || any) out.push(cur);
+  return out;
+}
+
+export function splitCommand(cmd: string, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === 'win32') return splitWindowsCommand(cmd);
   const out: string[] = [];
   let cur = '', q: string | null = null, any = false;
   for (let i = 0; i < cmd.length; i++) {
@@ -355,25 +406,19 @@ export function flagsOf(args: string[], input: string): string[] {
   return out;
 }
 
-const dbCache = new Map<string, { stamp: string; entries: { directory: string; file: string; arguments?: string[]; command?: string }[] }>();
-function parsedDb(f: string) {
-  const st = fs.statSync(f), stamp = `${st.size}:${st.mtimeMs}`, hit = dbCache.get(f);
-  if (hit && hit.stamp === stamp) return hit.entries;
-  const entries = JSON.parse(fs.readFileSync(f, 'utf8')) as { directory: string; file: string; arguments?: string[]; command?: string }[];
-  if (dbCache.size > 8) dbCache.clear();
-  dbCache.set(f, { stamp, entries });
-  return entries;
-}
-
 export function headerCommand(file: string, root: string, ccDirInUse?: string | null): HeaderCommand | null {
   if (CLANG_KNOWS.test(file) || STDLIB.test(file) || FRAGMENT.test(file)) return null;
   let dir = root || path.dirname(file), flags: string[] = [], compiler = 'clang++';
   const ccDir = ccDirInUse ?? (root ? findCompileCommands(root) : null);
   if (ccDir) {
     try {
-      const entries = parsedDb(path.join(ccDir, 'compile_commands.json'));
-      const near = (e: { directory: string; file: string }) => { const f = path.resolve(e.directory, e.file); let n = 0; while (n < f.length && n < file.length && f[n] === file[n]) n++; return n; };
-      const best = entries.filter((e) => /\.(c|cc|cpp|cxx|c\+\+|mm?)$/i.test(e.file)).sort((a, b) => near(b) - near(a))[0];
+      const near = (e: CompileEntry) => { const f = path.resolve(e.directory, e.file); let n = 0; while (n < f.length && n < file.length && f[n] === file[n]) n++; return n; };
+      let best: CompileEntry | undefined, bestNear = -1;
+      for (const e of readCompileDb(ccDir)) {
+        if (!/\.(c|cc|cpp|cxx|c\+\+|mm?)$/i.test(e.file)) continue;
+        const n = near(e);
+        if (n > bestNear) { best = e; bestNear = n; }
+      }
       if (best) {
         const args = best.arguments ?? splitCommand(best.command ?? '');
         compiler = args[0] ?? compiler; flags = flagsOf(args, path.resolve(best.directory, best.file)); dir = best.directory;

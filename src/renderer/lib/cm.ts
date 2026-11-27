@@ -2,7 +2,7 @@ import { parser as cppParser } from '@lezer/cpp';
 import { LRLanguage, LanguageSupport, HighlightStyle, syntaxHighlighting, indentNodeProp, foldNodeProp, foldInside, continuedIndent, flatIndent, delimitedIndent, bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 import { EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, keymap, rectangularSelection, crosshairCursor, dropCursor } from '@codemirror/view';
-import { EditorState, Extension } from '@codemirror/state';
+import { EditorState, Extension, Compartment } from '@codemirror/state';
 import { history, defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
@@ -53,14 +53,17 @@ export const highlight = HighlightStyle.define([
 
 export const baseTheme = EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto' } }, { dark: true });
 
+const tabSizeSlot = new Compartment(), wrapSlot = new Compartment();
+export const layoutEffects = (o: { tabSize: number; wrap: boolean }) => [tabSizeSlot.reconfigure(EditorState.tabSize.of(o.tabSize)), wrapSlot.reconfigure(o.wrap ? EditorView.lineWrapping : [])];
+
 export function editorExtensions(opts: { tabSize: number; wrap: boolean; language?: Extension }): Extension[] {
   return [
     lineNumbers(), highlightActiveLineGutter(), foldGutter({ markerDOM: (open) => { const s = document.createElement('span'); s.textContent = open ? '⌄' : '›'; return s; } }),
     history(), drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
     bracketMatching(), closeBrackets(), rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
     syntaxHighlighting(highlight), opts.language ?? cpp(), baseTheme, callMarks,
-    EditorState.tabSize.of(opts.tabSize),
-    opts.wrap ? EditorView.lineWrapping : [],
+    tabSizeSlot.of(EditorState.tabSize.of(opts.tabSize)),
+    wrapSlot.of(opts.wrap ? EditorView.lineWrapping : []),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
   ];
 }

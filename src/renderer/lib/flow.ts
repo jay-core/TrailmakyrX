@@ -1,4 +1,4 @@
-import { api, CallItem, DocSymbol, OutgoingCall, Pos, uriToFile, fileToUri, basename, normPath } from './api';
+import { api, CallItem, DocSymbol, OutgoingCall, Pos, uriToFile, fileToUri, basename, normPath, relPath, under } from './api';
 import { inBuild, stablePick } from '../../shared/defpick';
 import { workspaceSymbols, callItemAt, outgoing, inProject, resolveDefinition, withBody, symbols, ensureOpen } from './lsp';
 import { states } from './store';
@@ -6,6 +6,8 @@ import { parseCpp, loopsAt, functionDefs, definedNames, addressCandidates, offse
 import { analyseFunction, walkRun, fnExtent, functionNode, AstNode, FnInfo, Run, Target } from '../../shared/flowrun';
 import { effects } from '../../shared/flowfacts';
 import type { Tree } from '@lezer/common';
+import { lineText as lineAt } from '../../shared/textindex';
+import { pool, poolMap } from './pool';
 
 export interface FlowFn { key: string; item: CallItem; file: string; nums: string[]; line: number }
 export interface FlowEdge { from: string; to: string; nums: string[]; thread: boolean; virtual: boolean; lanes: string[] }
@@ -30,6 +32,7 @@ async function readText(file: string) {
 }
 export const invalidateFlowText = (file: string) => { texts.delete(file); };
 export const builtText = (file: string): string | undefined => texts.get(file)?.text;
+export const flowCacheStats = () => ({ texts: texts.size, trees: [...texts.values()].filter((v) => v.tree).length });
 async function src(file: string) {
   const v = await readText(file);
   if (!v.tree) v.tree = parseCpp(v.text);
@@ -41,10 +44,6 @@ const MAIN_NAMES = new Set(['main', 'wmain', 'WinMain', 'wWinMain']);
 const SOURCE = /\.(c|cc|cpp|cxx|c\+\+|m|mm)$/i, HEADER = /\.(h|hh|hpp|hxx|h\+\+|inl|ipp|tcc)$/i;
 const CONCURRENCY = 24, LIMIT = 20000;
 
-async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<unknown>) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
-}
 
 export interface Entry { file: string; line: number; ch: number; name: string; rel: string; label: string; kind?: 'main' | 'interrupt' }
 
@@ -60,10 +59,10 @@ export async function findEntries(root: string): Promise<Entry[]> {
     if (!/\b(w?main|w?WinMain)\s*\(|_IRQHandler\b|_Handler\b|_ISR\b|\bISR\s*\(|__interrupt\b|__irq\b|\(\(\s*(?:interrupt|isr|signal)\b/.test(v.text)) return;
     const { text, tree } = await src(f);
     for (const d of functionDefs(tree, text)) {
-      const isr = !MAIN_NAMES.has(d.name) && (ISR_NAME.test(d.name) || ISR_MARK.test(text.slice(d.from, offsetOf(text, d.line, 0) + (text.split('\n')[d.line] ?? '').indexOf(d.name))));
+      const isr = !MAIN_NAMES.has(d.name) && (ISR_NAME.test(d.name) || ISR_MARK.test(text.slice(d.from, offsetOf(text, d.line, 0) + lineAt(text, d.line).indexOf(d.name))));
       if (!MAIN_NAMES.has(d.name) && !isr) continue;
-      const lineText = text.split('\n')[d.line] ?? '';
-      const rel = f.startsWith(root) ? f.slice(root.length).replace(/^[\\/]/, '') : f;
+      const lineText = lineAt(text, d.line);
+      const rel = relPath(root, f);
       const label = !isr ? programName(f, []) : d.name === 'ISR' ? (lineText.match(/ISR\s*\(\s*(\w+)/)?.[1] ?? 'ISR') : d.name;
       found.push({ file: f, line: d.line, ch: Math.max(0, lineText.search(new RegExp(`\\b${d.name}\\s*\\(`))), name: d.name, rel, label, kind: isr ? 'interrupt' : 'main' });
     }
@@ -82,7 +81,7 @@ let apiLeft = 0;
 
 async function findApi(root: string): Promise<CallItem[]> {
   const headers = ((await api.fs.sources(root)) as string[]).filter((f) => {
-    if (!HEADER.test(f) || !f.startsWith(root)) return false;
+    if (!HEADER.test(f) || !under(root, f)) return false;
     const dirs = f.slice(root.length + 1).split(/[\\/]/).slice(0, -1);
     return dirs.slice(0, 2).some((d) => PUBLIC_DIR.test(d)) && !dirs.some((d) => /^(tests?|examples?|samples?|third[_-]?party|external|vendor)$/i.test(d));
   });
@@ -94,7 +93,8 @@ async function findApi(root: string): Promise<CallItem[]> {
       if (s.children?.length) walk(file, s.children);
     }
   };
-  for (const h of headers) walk(h, await symbols(h));
+  const syms = await poolMap(headers, 8, (h) => symbols(h));
+  headers.forEach((h, i) => walk(h, syms[i]));
   const items: (CallItem | null)[] = new Array(decls.length).fill(null);
   await pool(decls.map((d, i) => ({ ...d, i })), CONCURRENCY, async ({ file, pos, i }) => {
     const it = await callItemAt(file, pos);
@@ -145,9 +145,9 @@ function nameIndex(root: string): Promise<Map<string, string[]>> {
   if (nameIdx?.root === root) return nameIdx.p;
   const p = (async () => {
     const m = new Map<string, string[]>();
-    for (const f of ((await api.fs.sources(root)) as string[]).filter((x) => SOURCE.test(x))) {
-      for (const n of definedNames((await readText(f)).text)) { const l = m.get(n); if (l) l.push(f); else m.set(n, [f]); }
-    }
+    const files = ((await api.fs.sources(root)) as string[]).filter((x) => SOURCE.test(x));
+    const names = await poolMap(files, 16, async (f) => definedNames((await readText(f)).text));
+    files.forEach((f, i) => { for (const n of names[i]) { const l = m.get(n); if (l) l.push(f); else m.set(n, [f]); } });
     return m;
   })();
   nameIdx = { root, p };
@@ -175,7 +175,7 @@ function textDefinitions(root: string, entry: string, built: Set<string> | null)
       }
       const best = ownDefinition(hits, it.name, entry) ?? nearest(inBuild(hits, built, normPath), uriToFile(it.uri));
       if (!best) return null;
-      const { file, d, text } = best, ch = Math.max(0, (text.split('\n')[d.line] ?? '').search(new RegExp(`\\b${it.name}\\s*\\(`)));
+      const { file, d, text } = best, ch = Math.max(0, lineAt(text, d.line).search(new RegExp(`\\b${it.name}\\s*\\(`)));
       return callItemAt(file, { line: d.line, character: ch });
     })());
     return p;
@@ -184,7 +184,7 @@ function textDefinitions(root: string, entry: string, built: Set<string> | null)
 function ownDefinition<T extends { file: string; d: FnDef; text: string }>(hits: T[], name: string, entry: string): T | null {
   return (entry && hits.find((h) => h.file === entry && h.d.name === name && !isStatic(h))) || null;
 }
-const isStatic = (h: { d: FnDef; text: string }) => /\bstatic\b/.test(h.text.slice(h.d.from, offsetOf(h.text, h.d.line, 0)) + (h.text.split('\n')[h.d.line] ?? ''));
+const isStatic = (h: { d: FnDef; text: string }) => /\bstatic\b/.test(h.text.slice(h.d.from, offsetOf(h.text, h.d.line, 0)) + lineAt(h.text, h.d.line));
 function nearest<T extends { file: string }>(hits: T[], decl: string): T | null {
   if (hits.length <= 1) return hits[0] ?? null;
   const dirs = (f: string) => f.split(/[\\/]/).slice(0, -1);
@@ -208,7 +208,7 @@ function stableDefinitions(root: string, entry: string, built: Set<string> | nul
       if (hits.length < 2) return null;
       const best = stablePick(hits, ownDefinition(hits, it.name, entry), caller, uriToFile(it.uri), built, normPath);
       if (!best) return null;
-      const ch = Math.max(0, (best.text.split('\n')[best.d.line] ?? '').search(new RegExp(`\\b${it.name}\\s*\\(`)));
+      const ch = Math.max(0, lineAt(best.text, best.d.line).search(new RegExp(`\\b${it.name}\\s*\\(`)));
       return callItemAt(best.file, { line: best.d.line, character: ch });
     })());
     return p;
@@ -350,7 +350,7 @@ export async function buildFlow(root: string, onProgress?: (n: number) => void, 
   }
 
   const byFile = new Map<string, FlowFn[]>();
-  for (const f of fns.values()) byFile.set(f.file, [...(byFile.get(f.file) ?? []), f]);
+  for (const f of fns.values()) { const l = byFile.get(f.file); if (l) l.push(f); else byFile.set(f.file, [f]); }
   const order = (s: string) => { const m = s.match(/^([A-Z]*)(t?)(\d+)/); return m ? (m[1] ? [...m[1]].reduce((a, ch) => a * 27 + ch.charCodeAt(0) - 64, 0) * 1e6 : 0) + (m[2] ? 5e5 : 0) + Number(m[3]) : 9e9; };
   const rowsFor = (defs: FnDef[], list: FlowFn[]): BoxFn[] => {
     const byLine = new Map(list.map((f) => [f.line, f]));
@@ -421,6 +421,7 @@ export async function buildFlow(root: string, onProgress?: (n: number) => void, 
     }
   }
 
+  for (const [f, v] of texts) if (!reached.has(f)) v.tree = null;
   const note = mains.length || apiItems.length ? '' : 'No main function or public headers found — showing files only.';
   const unresolved = [...fns.values()].filter((f) => HEADER.test(f.file) && f.item.range.end.line === f.item.range.start.line && !nodes.get(f.key)?.calls.length).length;
   return {
@@ -446,13 +447,13 @@ export async function buildRun(start: string, onProgress?: (done: number, total:
   const reach = new Set<string>([start]);
   for (const k of reach) for (const c of nodes.get(k)?.calls ?? []) reach.add(c.to);
   const byFile = new Map<string, string[]>();
-  for (const k of reach) { const n = nodes.get(k); if (n) { const f = uriToFile(n.item.uri); byFile.set(f, [...(byFile.get(f) ?? []), k]); } }
+  for (const k of reach) { const n = nodes.get(k); if (n) { const f = uriToFile(n.item.uri), l = byFile.get(f); if (l) l.push(k); else byFile.set(f, [k]); } }
   const flows = new Map<string, FnInfo>();
   let done = 0;
   await pool([...byFile.keys()], 12, async (file) => {
     const { text } = await readText(file);
     await ensureOpen(file);
-    await Promise.all(byFile.get(file)!.map(async (k) => {
+    await pool(byFile.get(file)!, 8, async (k) => {
       const node = nodes.get(k)!, it = node.item;
       const ck = `${k}@${it.range.start.line}-${it.range.end.line}`;
       const calls = node.raw.map((c) => `${keyOf(c.to)}:${+nodes.has(keyOf(c.to))}:${(c.fromRanges ?? []).map((r) => `${r.start.line}.${r.start.character}`).join(',')}`).join('|');
@@ -466,7 +467,7 @@ export async function buildRun(start: string, onProgress?: (done: number, total:
       const info: FnInfo = { name: it.name, file, line: it.selectionRange.start.line, ...fnExtent(ast, it.range), flow, overrides, effects: fx };
       if (ast) flowCache.set(ck, { text, calls, info });
       flows.set(k, info);
-    }));
+    });
     done += byFile.get(file)!.length;
     onProgress?.(done, reach.size);
   });
@@ -480,7 +481,7 @@ export async function buildRun(start: string, onProgress?: (done: number, total:
     const t = await addressTakenIn(lastCrawl.root);
     for (const r of ind) {
       const from = r.caller != null ? run.rows[r.caller].file : '', dir = from.replace(/[\\/][^\\/]*$/, '');
-      r.could = t.map(([n, files]) => ({ n, far: +!files.some((f) => f.startsWith(dir)) })).sort((a, b) => a.far - b.far || byName.compare(a.n, b.n)).map((x) => x.n).slice(0, 12);
+      r.could = t.map(([n, files]) => ({ n, far: +!files.some((f) => under(dir, f)) })).sort((a, b) => a.far - b.far || byName.compare(a.n, b.n)).map((x) => x.n).slice(0, 12);
     }
   }
   return run;
@@ -489,21 +490,23 @@ export async function buildRun(start: string, onProgress?: (done: number, total:
 const byName = new Intl.Collator();
 let taken: { root: string; p: Promise<[string, string[]][]> } | null = null;
 const candidates = new Map<string, { text: string; names: string[] }>();
-function addressTakenIn(root: string): Promise<[string, string[]][]> {
+export function addressTakenIn(root: string): Promise<[string, string[]][]> {
   if (taken?.root === root) return taken.p;
   const p = (async () => {
     const idx = await nameIndex(root), names = new Set(idx.keys()), out = new Set<string>();
-    for (const f of ((await api.fs.sources(root)) as string[]).filter((x) => SOURCE.test(x) || HEADER.test(x))) {
+    const files = ((await api.fs.sources(root)) as string[]).filter((x) => SOURCE.test(x) || HEADER.test(x));
+    const found = await poolMap(files, 16, async (f) => {
       const { text } = await readText(f);
       let c = candidates.get(f);
       if (c?.text !== text) candidates.set(f, c = { text, names: addressCandidates(text) });
-      for (const n of c.names) if (names.has(n)) out.add(n);
-    }
+      return c.names;
+    });
+    for (const list of found) for (const n of list) if (names.has(n)) out.add(n);
     return [...out].map((n): [string, string[]] => [n, idx.get(n) ?? []]);
   })();
   taken = { root, p };
   return p;
 }
 
-export const shortName = (root: string, file: string) => (file.startsWith(root) ? file.slice(root.length + 1) : basename(file));
+export const shortName = (root: string, file: string) => (under(root, file) ? file.slice(root.length + 1) : basename(file));
 export { fileToUri };

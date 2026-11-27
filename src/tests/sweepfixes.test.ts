@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { atomicWrite, listDir, listFiles } from '../main/files';
+import { atomicWrite, listDir, listFilesAsync } from '../main/files';
 import { BUILD_DIR } from '../main/lsp';
 import { entryScore } from '../shared/entries';
 import { effects } from '../shared/flowfacts';
@@ -22,14 +22,14 @@ describe('saving and listing through links', () => {
     expect(fs.readFileSync(real, 'utf8')).toBe('new');
   });
 
-  it.runIf(posix)('a linked folder is listed as a folder and is not walked into', () => {
+  it.runIf(posix)('a linked folder is listed as a folder and is not walked into', async () => {
     const d = tmp();
     fs.mkdirSync(path.join(d, 'src'));
     fs.writeFileSync(path.join(d, 'src', 'a.c'), '');
     fs.symlinkSync(d, path.join(d, 'src', 'loop'));
     const loop = listDir(path.join(d, 'src')).find((e) => e.name === 'loop');
     expect(loop).toMatchObject({ dir: true, link: true });
-    expect(listFiles(d).map((f) => path.basename(f))).toEqual(['a.c']);
+    expect((await listFilesAsync(d)).map((f) => path.basename(f))).toEqual(['a.c']);
   });
 });
 

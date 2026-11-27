@@ -2,6 +2,7 @@ import type { Seq } from './flowseq';
 import type { RunRow } from './flowrun';
 import { argName } from './flowwatch';
 import { callResult } from './metrofacts';
+import { matchParen } from './parens';
 
 export type LinkKind = 'in' | 'out' | 'call';
 export interface StepLink { kind: LinkKind; from: number; to: number; label: string }
@@ -40,8 +41,8 @@ function argsAt(s: Seq, row: number, lines: Lines): string {
   const r = s.run.rows[row], file = r.caller != null ? s.run.rows[r.caller].file : '', t = r.at ? lines(file)?.[r.at.line] ?? '' : '';
   const open = r.at ? t.indexOf('(', r.at.character) : -1;
   if (open < 0) return '…';
-  for (let k = open, d = 0; k < t.length; k++) { if (t[k] === '(') d++; else if (t[k] === ')' && --d === 0) return t.slice(open + 1, k).trim(); }
-  return `${t.slice(open + 1).trim()} …`;
+  const k = matchParen(t, open);
+  return k >= 0 ? t.slice(open + 1, k).trim() : `${t.slice(open + 1).trim()} …`;
 }
 
 export function sourceOf(s: Seq, caller: number, before: number, v: string, lines: Lines): Source | null {
@@ -64,9 +65,8 @@ export function sourceOf(s: Seq, caller: number, before: number, v: string, line
 const condText = (t: string) => {
   const s0 = t.trim().replace(/^\}\s*/, ''), i = s0.indexOf('(');
   if (i < 0) return s0;
-  let d = 0;
-  for (let k = i; k < s0.length; k++) { if (s0[k] === '(') d++; else if (s0[k] === ')' && --d === 0) return s0.slice(0, k + 1); }
-  return `${s0} …`;
+  const k = matchParen(s0, i);
+  return k >= 0 ? s0.slice(0, k + 1) : `${s0} …`;
 };
 
 export function stepLinks(s: Seq, it: number, lines: Lines): StepLinks {

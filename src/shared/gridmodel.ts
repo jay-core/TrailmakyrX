@@ -1,4 +1,5 @@
 import type { Seq, StepNumber } from './flowseq';
+import { pushTo } from './maps';
 
 export interface GridFn { key: string; name: string; full: string; file: string; fn: number; first: number; count: number; runs: number; atLeast: boolean }
 export interface GridModel {
@@ -53,10 +54,10 @@ export function buildGrid(s: Seq, nums: StepNumber[], order: GridOrder = 'file')
   for (const c of cols.values()) { c.count = 0; const st = s.items.findIndex((row) => fnOf(row).key === c.key); if (st >= 0) { c.fn = nums[st]?.fn ?? c.fn; c.first = st; } }
   for (const [k, v] of cells) cols.get(k.slice(0, k.indexOf('>')))!.count += v.length;
   const all = new Map<string, GridFn[]>();
-  for (const g of [...rows.values(), ...cols.values()]) all.set(g.name, [...(all.get(g.name) ?? []), g]);
+  for (const g of [...rows.values(), ...cols.values()]) pushTo(all, g.name, g);
   for (const list of all.values()) if (new Set(list.map((g) => g.key)).size > 1) for (const g of list) g.name = g.full;
   const full = new Map<string, GridFn[]>();
-  for (const g of [...rows.values(), ...cols.values()]) full.set(g.name, [...(full.get(g.name) ?? []), g]);
+  for (const g of [...rows.values(), ...cols.values()]) pushTo(full, g.name, g);
   for (const list of full.values()) if (new Set(list.map((g) => g.key)).size > 1) for (const g of list) g.name = `${g.name} · ${g.file.replace(/^.*[\\/]/, '')}`;
   const sort = (a: GridFn, b: GridFn) => order === 'count' ? b.count - a.count || a.first - b.first
     : order === 'file' ? files.indexOf(a.file) - files.indexOf(b.file) || a.first - b.first : a.first - b.first;

@@ -1,5 +1,7 @@
 import { parser } from '@lezer/cpp';
 import type { Tree, SyntaxNode } from '@lezer/common';
+import { matchParen } from './parens';
+import { lineAt, offsetAt } from './textindex';
 
 export const parseCpp = (text: string): Tree => parser.parse(text.includes('\r') ? text.replace(/\r/g, ' ') : text);
 
@@ -31,12 +33,8 @@ export function loopLabel(node: SyntaxNode, text: string): string {
 }
 
 function matchingParen(s: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < s.length; i++) {
-    if (s[i] === '(') depth++;
-    else if (s[i] === ')' && --depth === 0) return i;
-  }
-  return s.length;
+  const close = open < 0 ? -1 : matchParen(s, open);
+  return close < 0 ? s.length : close;
 }
 
 export function loopsAt(tree: Tree, text: string, offset: number, fileKey: string): LoopInfo[] {
@@ -94,14 +92,7 @@ function findDeep(n: SyntaxNode, name: string): SyntaxNode | null {
   return null;
 }
 
-export const lineOf = (text: string, off: number) => {
-  if (text !== nlText) { nlText = text; nl = []; for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) nl.push(i); }
-  const end = Math.min(off, text.length);
-  let lo = 0, hi = nl.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (nl[mid] < end) lo = mid + 1; else hi = mid; }
-  return lo;
-};
-let nlText = '', nl: number[] = [];
-export const offsetOf = (text: string, line: number, ch: number) => { let off = 0; for (let l = 0; l < line; l++) { const i = text.indexOf('\n', off); if (i < 0) return text.length; off = i + 1; } return off + ch; };
+export const lineOf = (text: string, off: number) => lineAt(text, off);
+export const offsetOf = (text: string, line: number, ch: number) => offsetAt(text, line, ch);
 
 export const THREAD_RE = /\b(std::thread|std::jthread|std::async|pthread_create|_beginthreadex|CreateThread|xTaskCreate\w*|k_thread_create)\b/;

@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onMount, onCleanup } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { api, basename } from '../lib/api';
-import { files, page, setPage, crumb, cursorPos, root, closeFile, setFiles, openFile as openAt } from '../lib/store';
+import { files, page, setPage, crumb, cursorPos, root, closeFile, setFiles, persistSession, openFile as openAt } from '../lib/store';
 import { lspState, indexing, unreadable, errorList } from '../lib/lsp';
 import { Pop } from './Lane';
 import { serverLang } from '../lib/langs';
@@ -23,7 +23,7 @@ export const GEAR = (
 );
 
 const tabLabel = (path: string) => (files.list.some((o) => o.path !== path && basename(o.path) === basename(path)) ? `${basename(path.replace(/[\\/][^\\/]*$/, ''))}/${basename(path)}` : basename(path));
-const openFile = (path: string) => { setPage('editor'); setFiles('active', path); };
+const openFile = (path: string) => { setPage('editor'); setFiles('active', path); persistSession(); };
 
 export default function Header() {
   const listed = () => { const a = files.active, l = errorList(); return [...l.filter((e) => e.file === a), ...l.filter((e) => e.file !== a)]; };

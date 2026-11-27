@@ -1,5 +1,8 @@
 import type { Effects } from './flowfacts';
 import { isPairCall, unclosed, Unclosed } from './flowpairs';
+import { matchParen, skipQuoted } from './parens';
+import { lineStarts } from './textindex';
+export { matchParen };
 import { caseOf, exprOf, has, paramsIn, plainType, settledValue, showValue, switchArms, truthOf, valuesOf, Expr, Vals } from './flowvalues';
 
 export interface Pos { line: number; character: number }
@@ -42,9 +45,54 @@ const kids = (n: AstNode) => n.children ?? [];
 const KEY = 4194304;
 const key = (p: Pos) => p.line * KEY + p.character;
 const keyed = (p: Pos) => Number.isInteger(p.line) && p.line >= 0 && Number.isInteger(p.character) && p.character >= 0 && p.character < KEY;
-let lastText: string | null = null;
-let lastStarts: number[] = [0];
 const SHAPED = new Set(['If', 'Switch', 'While', 'Do', 'For', 'CXXForRange', 'CXXTry', 'Return', 'Break', 'Continue', 'Goto', 'IndirectGoto', 'CoreturnStmt', 'Coreturn', 'Decl']);
+
+export class Covers {
+  private starts: Float64Array;
+  private size = 1;
+  private ends: Float64Array[] = [];
+  private best: Int32Array[] = [];
+  constructor(s: Float64Array, private e: Float64Array, private len: Float64Array, has: Uint8Array) {
+    const idx: number[] = [];
+    for (let i = 0; i < s.length; i++) if (has[i]) idx.push(i);
+    idx.sort((a, b) => s[a] - s[b] || a - b);
+    this.starts = Float64Array.from(idx, (i) => s[i]);
+    while (this.size < idx.length) this.size <<= 1;
+    const lists: number[][] = new Array(2 * this.size);
+    for (let p = 0; p < this.size; p++) lists[this.size + p] = p < idx.length ? [idx[p]] : [];
+    for (let v = this.size - 1; v >= 1; v--) lists[v] = this.mergeByEnd(lists[2 * v], lists[2 * v + 1]);
+    for (let v = 1; v < 2 * this.size; v++) {
+      const l = lists[v] ?? [];
+      this.ends[v] = Float64Array.from(l, (i) => e[i]);
+      const b = new Int32Array(l.length);
+      for (let j = 0; j < l.length; j++) b[j] = j && !this.beats(l[j], b[j - 1]) ? b[j - 1] : l[j];
+      this.best[v] = b;
+    }
+  }
+  private beats(a: number, b: number) { return this.len[a] < this.len[b] || (this.len[a] === this.len[b] && a > b); }
+  private mergeByEnd(a: number[], b: number[]) {
+    const out: number[] = [];
+    let i = 0, j = 0;
+    while (i < a.length || j < b.length) out.push(j >= b.length || (i < a.length && this.e[a[i]] >= this.e[b[j]]) ? a[i++] : b[j++]);
+    return out;
+  }
+  smallest(rs: number, re: number): number {
+    let lo = 0, hi = this.starts.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (this.starts[m] <= rs) lo = m + 1; else hi = m; }
+    let found = -1;
+    const take = (v: number) => {
+      const ends = this.ends[v];
+      let a = 0, b = ends.length;
+      while (a < b) { const m = (a + b) >> 1; if (ends[m] >= re) a = m + 1; else b = m; }
+      if (a && (found < 0 || this.beats(this.best[v][a - 1], found))) found = this.best[v][a - 1];
+    };
+    for (let l = this.size, r = this.size + lo; l < r; l >>= 1, r >>= 1) {
+      if (l & 1) take(l++);
+      if (r & 1) take(--r);
+    }
+    return found;
+  }
+}
 
 export function analyseFunction(ast: AstNode, text: string, calls: OutCall[]): FnFlow {
   try { return new Analyser(ast, text, calls).run(); } catch (e) {
@@ -65,13 +113,7 @@ class Analyser {
   private spans: { s: Float64Array; e: Float64Array; len: Float64Array; has: Uint8Array } | null = null;
 
   constructor(private ast: AstNode, private text: string, calls: OutCall[]) {
-    if (text !== lastText) {
-      const starts = [0];
-      for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
-      lastText = text;
-      lastStarts = starts;
-    }
-    this.starts = lastStarts;
+    this.starts = lineStarts(text);
     const index = (n: AstNode) => { this.all.push(n); for (const c of kids(n)) { this.parent.set(c, n); index(c); } };
     index(ast);
     this.spans = this.keySpans();
@@ -94,16 +136,14 @@ class Analyser {
   private src(r: Range) { return this.text.slice(this.off(r.start), this.off(r.end)); }
   private oneLine(r: Range) { return this.src(r).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ').trim(); }
 
+  private covers: Covers | null = null;
   private deepest(r: Range): AstNode | null {
     let best: AstNode | null = null, size = Infinity;
     const k = this.spans;
     if (k && keyed(r.start) && keyed(r.end)) {
-      const rs = key(r.start), re = key(r.end);
-      for (let i = 0; i < this.all.length; i++) {
-        if (!k.has[i] || k.s[i] > rs || re > k.e[i]) continue;
-        if (k.len[i] <= size) { best = this.all[i]; size = k.len[i]; }
-      }
-      return best;
+      this.covers ??= new Covers(k.s, k.e, k.len, k.has);
+      const i = this.covers.smallest(key(r.start), key(r.end));
+      return i < 0 ? null : this.all[i];
     }
     for (const n of this.all) {
       if (!n.range || !within(r, n.range)) continue;
@@ -515,24 +555,6 @@ function exitKind(n: FlowNode): StmtKind {
   return 'return';
 }
 
-export function matchParen(s: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === '"' || ch === "'") { i = skipQuoted(s, i); continue; }
-    if (ch === '/' && s[i + 1] === '/') { const e = s.indexOf('\n', i); i = e < 0 ? s.length : e; continue; }
-    if (ch === '/' && s[i + 1] === '*') { const e = s.indexOf('*/', i + 2); i = e < 0 ? s.length : e + 1; continue; }
-    if (ch === '(') depth++;
-    else if (ch === ')' && --depth === 0) return i;
-  }
-  return -1;
-}
-function skipQuoted(s: string, i: number): number {
-  const q = s[i];
-  if (q === '"' && s[i - 1] === 'R') { const m = /^"([^(\s]*)\(/.exec(s.slice(i)); if (m) { const e = s.indexOf(`)${m[1]}"`, i); return e < 0 ? s.length : e + m[1].length + 1; } }
-  for (let j = i + 1; j < s.length; j++) { if (s[j] === '\\') { j++; continue; } if (s[j] === q || s[j] === '\n') return j; }
-  return s.length;
-}
 function topLevel(s: string, open: number, close: number, ch: string): number[] {
   const out: number[] = [];
   let depth = 0;

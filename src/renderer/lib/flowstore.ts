@@ -11,6 +11,7 @@ import { buildSeq, startState, move, Move, Seq, StepState } from '../../shared/f
 import { alignRuns, alignChange, functionTexts, Side } from '../../shared/flowalign';
 import { t } from './i18n';
 import { syncSeqTexts } from './seqtext';
+import { readText, readNumber, keepText } from './persist';
 
 export type FlowView = 'metro' | 'grid';
 export const [waysOut, setWaysOut] = createSignal(false);
@@ -18,12 +19,12 @@ export const earlyExits = (run: Run, row: number) => { const r = run.rows[row]; 
 export const [followed, setFollowed] = createSignal<{ label: string; hits: Hit[] } | null>(null);
 export const hitWords = (h: Hit) => h.how === 'set' ? (h.copy ? `▲ sets its copy ${h.as}` : `▲ sets ${h.as}`) : h.how === 'read' ? `▽ reads ${h.as}` : h.how === 'passed' ? `→ ${h.from} passed on as ${h.as}${h.copy ? ' · a copy' : ''}` : `↩ returns ${h.as}`;
 export const leavingCount = (run: Run) => Object.values(run.exits ?? {}).filter((xs) => xs.some((x) => x.early)).length;
-const stored = ((): FlowView => { try { const v = localStorage.getItem('flow.view'); return v === 'grid' || v === 'boxes' ? 'grid' : 'metro'; } catch { return 'metro'; } })();
+const stored = ((): FlowView => { const v = readText('flow.view', ''); return v === 'grid' || v === 'boxes' ? 'grid' : 'metro'; })();
 export const [flowView, setFlowViewRaw] = createSignal<FlowView>(stored);
-export function setFlowView(v: FlowView) { setFlowViewRaw(v); try { localStorage.setItem('flow.view', v); } catch {  } }
+export function setFlowView(v: FlowView) { setFlowViewRaw(v); keepText('flow.view', v); }
 
-export const keptNumber = (k: string) => { try { const v = Number(localStorage.getItem(k)); return v > 0 ? v : undefined; } catch { return undefined; } };
-export const keepNumber = (k: string, v: number | undefined) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(Math.round(v))); } catch {  } };
+export const keptNumber = (k: string) => { const v = readNumber(k, (n) => n > 0, 0); return v > 0 ? v : undefined; };
+export const keepNumber = (k: string, v: number | undefined) => keepText(k, v == null ? null : String(Math.round(v)));
 
 export type FlowControls = {
   playing: () => boolean; speed: () => number; setSpeed: (k: number) => void;
@@ -78,7 +79,7 @@ export async function rebuild(): Promise<void> {
   building = (async () => { try {
     if (builtFor !== root()) {
       firstBuild = Date.now(); setPrograms(true); setLaneRaw(0); setSeq(null); setTrail([]); setEntries([]); setGraph(null);
-      try { chosen = localStorage.getItem(chosenKey()) ?? ''; } catch { chosen = ''; }
+      chosen = readText(chosenKey(), '');
       dropKept(); live = null; clearSetting(); clearCompare();
       await showKept();
     }
@@ -122,7 +123,10 @@ export async function rebuild(): Promise<void> {
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const runTexts = new WeakMap<Run, string>();
 const runText = (run: Run | null | undefined) => { if (!run) return JSON.stringify(run ?? null); let t = runTexts.get(run); if (t == null) { t = JSON.stringify(run); runTexts.set(run, t); } return t; };
-const sameGraph = (a: FlowGraph | null, b: FlowGraph | null) => !!a && !!b && sameJson({ ...a, ms: 0 }, { ...b, ms: 0 });
+const graphTexts = new WeakMap<FlowGraph, string>();
+const graphText = (g: FlowGraph) => { let t = graphTexts.get(g); if (t == null) { t = JSON.stringify({ ...g, ms: 0 }); graphTexts.set(g, t); } return t; };
+export const sameGraph = (a: FlowGraph | null, b: FlowGraph | null) => !!a && !!b && graphText(a) === graphText(b);
+export const sameRun = (a: Run | null | undefined, b: Run | null | undefined) => runText(a) === runText(b);
 function statusOf(g: FlowGraph): string {
   const files = g.boxes.filter((b) => !b.dead).length, stop = g.truncated ? ` · stopped at ${g.limit} functions` : '';
   return g.note || (g.library
@@ -152,7 +156,7 @@ let held: Kept | null = null;
 let holdTimer = 0, keptText = '';
 const unsaved = () => files.list.some((f) => f.dirty);
 const samePicture = (a: { entries: Entry[]; lane: number; graph: FlowGraph; run: Run }, b: { entries: Entry[]; lane: number; graph: FlowGraph; run: Run }) =>
-  a.lane === b.lane && sameJson(a.entries, b.entries) && sameGraph(a.graph, b.graph) && sameJson(a.run, b.run);
+  a.lane === b.lane && sameJson(a.entries, b.entries) && sameGraph(a.graph, b.graph) && sameRun(a.run, b.run);
 
 async function showKept() {
   const r = root();
@@ -228,10 +232,10 @@ async function buildLaneRun(g: FlowGraph) {
 }
 export interface Setting { label: string; flags: string[]; folder?: string; state: 'reading' | 'ready' | 'failed'; note: string; run?: Run; base?: string }
 export const [setting, setSettingRaw] = createSignal<Setting | null>(null);
-let settingFor = '';
-api.setting.onDone((r: { ok: boolean; run?: Run; errors?: { file: string; line: number; message: string }[]; message?: string }) => {
+let settingFor = '', settingJob = '', settingAsk = 0;
+api.setting.onDone((r: { id?: string; ok: boolean; run?: Run; errors?: { file: string; line: number; message: string }[]; message?: string }) => {
   const s = setting();
-  if (!s || s.state !== 'reading') return;
+  if (!s || s.state !== 'reading' || !settingJob || r.id !== settingJob) return;
   if (!r.ok || !r.run) { setSettingRaw({ ...s, state: 'failed', note: r.message ?? 'could not read the code with this setting' }); return; }
   const stop = (r.errors ?? []).find((x) => /^#error\b|^"?#error/.test(x.message) || /\berror directive\b/i.test(x.message));
   if (stop) { setSettingRaw({ ...s, state: 'failed', note: `doesn't build with ${s.label}: ${stop.message} · ${stop.file.replace(/^.*[\\/]/, '')}:${stop.line + 1}` }); return; }
@@ -246,17 +250,20 @@ export async function chooseSetting(c: { label: string; flags: string[]; folder?
   const start = entryStart();
   setSettingRaw({ ...c, state: 'reading', note: `reading the code with ${c.label}…` });
   settingFor = `${root()}|${start}`;
+  const ask = ++settingAsk;
   const r = await api.setting.start({ root: root(), entry: start, flags: c.flags, folder: c.folder, label: c.label });
-  if (!r.ok && setting()?.label === c.label) setSettingRaw({ ...c, state: 'failed', note: r.message ?? 'could not start' });
+  if (ask !== settingAsk) return;
+  if (r.ok) settingJob = r.id ?? '';
+  else if (setting()?.label === c.label) setSettingRaw({ ...c, state: 'failed', note: r.message ?? 'could not start' });
 }
-function clearSetting() { if (setting()) { setSettingRaw(null); void api.setting.stop(); } settingFor = ''; }
+function clearSetting() { settingAsk++; settingJob = ''; if (setting()) { setSettingRaw(null); void api.setting.stop(); } settingFor = ''; }
 
 export interface Compare { older: string; newer: string; olderLabel: string; newerLabel: string; state: 'reading' | 'ready' | 'failed'; note: string; summary?: string; old?: Side; new?: Side; work?: { base: string; texts: Record<string, string[]> } }
 export const [comparing, setComparingRaw] = createSignal<Compare | null>(null);
-let compareFor = '', workReading = false;
-api.change.onDone((r: { ok: boolean; message?: string; older?: { run: Run; root: string; texts: Record<string, string[]> }; newer?: { run: Run; root: string; texts: Record<string, string[]> } | null }) => {
+let compareFor = '', workReading = false, compareJob = 0, compareAsk = 0;
+api.change.onDone((r: { id?: number; ok: boolean; message?: string; older?: { run: Run; root: string; texts: Record<string, string[]> }; newer?: { run: Run; root: string; texts: Record<string, string[]> } | null }) => {
   const c = comparing();
-  if (!c || c.state !== 'reading') return;
+  if (!c || c.state !== 'reading' || !compareJob || r.id !== compareJob) return;
   if (!r.ok || !r.older) { setComparingRaw({ ...c, state: 'failed', note: r.message ?? 'could not read the older version' }); return; }
   setComparingRaw({ ...c, state: 'ready', note: '', old: r.older, new: r.newer ?? undefined });
   if (live?.run) showRun(live.run);
@@ -271,10 +278,13 @@ export async function chooseCompare(c: { older: string; newer: string; olderLabe
   setComparingRaw({ ...c, state: 'reading', note: `reading ${c.olderLabel}${c.newer === 'work' ? '' : ` and ${c.newerLabel}`}…` });
   compareFor = `${root()}|${entryStart()}`;
   if (live?.run) showRun(live.run);
+  const ask = ++compareAsk;
   const r = await api.change.start({ root: root(), entryRel: e.rel.replace(/\\/g, '/'), entryName: e.name, ...c });
-  if (!r.ok && comparing()?.state === 'reading') setComparingRaw({ ...comparing()!, state: 'failed', note: r.message ?? 'could not start' });
+  if (ask !== compareAsk) return;
+  if (r.ok) compareJob = r.id ?? 0;
+  else if (comparing()?.state === 'reading') setComparingRaw({ ...comparing()!, state: 'failed', note: r.message ?? 'could not start' });
 }
-function clearCompare() { if (comparing()) { setComparingRaw(null); void api.setting.stop(); } compareFor = ''; }
+function clearCompare() { compareAsk++; compareJob = 0; if (comparing()) { setComparingRaw(null); void api.setting.stop(); } compareFor = ''; }
 async function readWork(run: Run) {
   if (workReading) return;
   workReading = true;
@@ -325,7 +335,7 @@ function linedUp(run: Run): Run {
 
 function showRun(run0: Run) {
   const run = shownRun(run0);
-  if (sameJson(run, seq()?.run)) return;
+  if (seq() && sameRun(run, seq()!.run)) return;
   syncSeqTexts(new Set(run.rows.map((r) => r.file).filter(Boolean)));
   setFollowed(null);
   const s = buildSeq(run);
@@ -351,7 +361,7 @@ export async function setLane(i: number) {
   const e = entries()[i];
   if (!e || i === lane() && seq()) return;
   chosen = entryKey(e);
-  try { localStorage.setItem(chosenKey(), chosen); } catch {  }
+  keepText(chosenKey(), chosen);
   dropKept();
   clearSetting(); clearCompare();
   setLaneRaw(i);
@@ -394,14 +404,14 @@ export async function refreshChanged() {
   if (g === changedGen) setChanged(out);
 }
 
-const storedMag = (() => { try { const v = Number(localStorage.getItem('flow.magnify')); return v >= 1.5 && v <= 4 ? v : 0; } catch { return 0; } })();
-const lastMag = (() => { try { const v = Number(localStorage.getItem('flow.magnify.last')); return v >= 1.5 && v <= 4 ? v : 2; } catch { return 2; } })();
+const storedMag = readNumber('flow.magnify', (v) => v >= 1.5 && v <= 4, 0);
+const lastMag = readNumber('flow.magnify.last', (v) => v >= 1.5 && v <= 4, 2);
 export const [magnify, setMagnifyRaw] = createSignal(storedMag);
 let magStrength = storedMag || lastMag;
 export function setMagnify(z: number) {
   setMagnifyRaw(z);
   if (z) magStrength = z;
-  try { localStorage.setItem('flow.magnify', String(z)); if (z) localStorage.setItem('flow.magnify.last', String(z)); } catch {  }
+  keepText('flow.magnify', String(z)); if (z) keepText('flow.magnify.last', String(z));
 }
 export const toggleMagnify = () => setMagnify(magnify() ? 0 : magStrength);
 export function stepMagnify(dir: 1 | -1) {

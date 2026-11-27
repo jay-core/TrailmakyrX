@@ -1,12 +1,14 @@
-export const SKIPPED_DIRS = ['build', 'out', 'cmake-build-*', '.git', 'node_modules', 'third_party', 'external', 'vendor'];
+import { SKIPPED_DIRS } from './skips';
+export { SKIPPED_DIRS };
 export const SKIPPED_NOTE = `folders not searched: ${SKIPPED_DIRS.join(', ')}`;
 export function matcher(q: string): RegExp | null {
   return q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu') : null;
 }
 
-export function matchesIn(text: string, q: string, max = 1000): [number, number][] {
-  const re = matcher(q), out: [number, number][] = [];
+export function matchesIn(text: string, q: string | RegExp | null, max = 1000): [number, number][] {
+  const re = typeof q === 'string' ? matcher(q) : q, out: [number, number][] = [];
   if (!re) return out;
+  re.lastIndex = 0;
   for (let m = re.exec(text); m && out.length < max; m = re.exec(text)) out.push([m.index, m.index + m[0].length]);
   return out;
 }

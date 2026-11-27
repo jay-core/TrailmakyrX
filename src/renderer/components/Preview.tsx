@@ -10,25 +10,14 @@ import { api } from '../lib/api';
 import { posToOffset } from '../lib/cm';
 import { lspState, lspMessage, indexing, indexEpoch } from '../lib/lsp';
 import { t } from '../lib/i18n';
+import Split from './Split';
+import { readNumber, keepText } from '../lib/persist';
 
 const EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)', IN = 'cubic-bezier(0.55, 0, 1, 0.45)';
-const stored = (k: string, d: number) => { try { const v = Number(localStorage.getItem(k)); return v > 0 ? v : d; } catch { return d; } };
-const store = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch {  } };
+const stored = (k: string, d: number) => readNumber(k, (v) => v > 0, d);
+const store = (k: string, v: number) => keepText(k, String(v));
 const MIN_COL = 170;
 const firstOther = (lv: Level | undefined) => lv?.cards.findIndex((c) => c.kind !== 'call') ?? -1;
-
-function Handle(props: { left: number; onDrag: (dx: number) => void; onEnd: () => void }) {
-  const down = (e: MouseEvent) => {
-    e.preventDefault();
-    let last = e.clientX;
-    const el = e.currentTarget as HTMLElement;
-    el.classList.add('drag');
-    const move = (m: MouseEvent) => { props.onDrag(m.clientX - last); last = m.clientX; };
-    const up = () => { el.classList.remove('drag'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); props.onEnd(); };
-    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
-  };
-  return <div class="psplit" style={{ left: `${props.left - 3}px` }} onMouseDown={down} />;
-}
 
 export default function Preview(props: { overlay: () => SVGSVGElement | undefined; bodyEl: () => HTMLElement | undefined; codeEl: () => HTMLElement | undefined; registerRedraw: (f: () => void) => void }) {
   let area!: HTMLDivElement;
@@ -141,11 +130,12 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     let out = '';
     for (const c of [0, 1]) for (const s of sites(c)) { const d = connector(s, br, ar); if (d) { out += d; drawn.push(s.el); break; } }
     if (h && !drawn.includes(h.el)) out += connector(h, br, ar);
-    const clipW = ar.right - br.left, clipH = ar.bottom - br.top - barH();
+    const clipW = Math.max(0, ar.right - br.left), clipH = Math.max(0, ar.bottom - br.top - barH());
     svg.innerHTML = `<defs><clipPath id="pclip"><rect x="0" y="0" width="${clipW}" height="${clipH}"/></clipPath></defs><g clip-path="url(#pclip)">${out}</g>`;
   }
 
-  createEffect(on(() => ['preview.include_std', 'preview.include_other', 'preview.max_cards'].map((k) => String(settings()[k])).join('|'), () => {
+  const previewKeys = createMemo(() => ['preview.include_std', 'preview.include_other', 'preview.max_cards'].map((k) => String(settings()[k])).join('|'));
+  createEffect(on(previewKeys, () => {
     const p = cursorPos();
     if (files.active && levels().length) rebuildLevels(files.active, { line: p.line - 1, character: p.col - 1 });
   }, { defer: true }));
@@ -266,7 +256,7 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
     col.scrollTo({ top: el.offsetTop - 8, behavior: reduce() ? 'auto' : 'smooth' });
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 900);
   }
-  const title = (lv: Level | undefined, i: number) => (lv ? (i === 0 ? lv.caller.name : lv.caller.name) : '');
+  const title = (lv: Level | undefined) => (lv ? lv.caller.name : '');
   const levelCount = () => levels().length;
 
   return (
@@ -274,8 +264,8 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
       <div class="ph" ref={headEl} style={{ position: 'absolute', left: 0, right: 0, top: 0, 'z-index': 'var(--z-preview-heading)', padding: 0 }}>
         <For each={[0, 1]}>{(c) => (
           <>
-            <span title={title(levels()[win() + c], win() + c) || undefined} style={{ width: `${c === 0 ? w1() : w2()}px`, flex: 'none', 'padding-left': '22px', overflow: 'hidden', 'text-overflow': 'ellipsis', color: levels()[win() + c] ? 'var(--bright)' : '#3a3f3a', 'font-size': '18px' }}>
-              {title(levels()[win() + c], win() + c) || (c === 0 ? 'preview' : '')}
+            <span title={title(levels()[win() + c]) || undefined} style={{ width: `${c === 0 ? w1() : w2()}px`, flex: 'none', 'padding-left': '22px', overflow: 'hidden', 'text-overflow': 'ellipsis', color: levels()[win() + c] ? 'var(--bright)' : '#3a3f3a', 'font-size': '18px' }}>
+              {title(levels()[win() + c]) || (c === 0 ? 'preview' : '')}
             </span>
           </>
         )}</For>
@@ -306,7 +296,7 @@ export default function Preview(props: { overlay: () => SVGSVGElement | undefine
         </div>
       </Show>
       <Show when={levelCount()}>
-        <Handle left={w1()} onDrag={(dx) => setFrac(Math.max(0.15, Math.min(0.85, (w1() + dx) / cardsW())))} onEnd={() => store('litho.preview.split', frac())} />
+        <Split class="psplit" style={{ left: `${w1() - 3}px` }} onDrag={(dx) => setFrac(Math.max(0.15, Math.min(0.85, (w1() + dx) / cardsW())))} onEnd={() => store('litho.preview.split', frac())} />
       </Show>
       <div class="shiftbar" ref={barEl}>
         <button disabled={win() === 0} title={t('back to the source (Alt Home)')} onClick={() => doShift(0)}>{t('« source')}</button>

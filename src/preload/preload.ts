@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import type { SettingJob, ChangeJob, JobStart } from '../shared/ipc';
 
 const invoke = (ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a);
 const on = (ch: string, cb: (...a: any[]) => void) => {
@@ -22,6 +23,7 @@ const api = {
   settings: {
     get: () => invoke('settings:get'),
     set: (key: string, value: unknown) => invoke('settings:set', key, value),
+    setMany: (pairs: [string, unknown][]) => invoke('settings:setMany', pairs),
     onChange: (cb: (s: unknown) => void) => on('settings:changed', cb),
   },
   search: {
@@ -48,6 +50,7 @@ const api = {
     mtime: (file: string) => invoke('fs:mtime', file),
     watch: (root: string) => invoke('fs:watch', root),
     onChange: (cb: (paths: string[]) => void) => on('fs:changedBatch', cb),
+    onWatchStopped: (cb: (why: string) => void) => on('fs:watchStopped', cb),
   },
   buffers: {
     save: (file: string, text: string) => invoke('buffers:save', file, text),
@@ -78,15 +81,15 @@ const api = {
   },
   setting: {
     options: (root: string) => invoke('setting:options', root) as Promise<{ folders: string[]; commands: boolean }>,
-    start: (job: { root: string; entry: string; flags: string[]; folder?: string; label: string }) => invoke('setting:start', job) as Promise<{ ok: boolean; id?: string; message?: string }>,
+    start: (job: SettingJob) => invoke('setting:start', job) as Promise<JobStart<string>>,
     stop: () => invoke('setting:stop'),
     onDone: (cb: (r: any) => void) => on('setting:done', cb),
-    job: () => invoke('setting:job') as Promise<{ id: string; root: string; entry?: string; entryRel?: string; entryName?: string; flags: string[]; label: string; texts?: boolean } | null>,
+    job: () => invoke('setting:job') as Promise<(SettingJob & { id: string }) | null>,
     done: (result: unknown) => invoke('setting:done', result),
   },
   change: {
     history: (root: string) => invoke('change:history', root) as Promise<{ ok: boolean; message?: string; commits?: { sha: string; short: string; subject: string; when: string }[] }>,
-    start: (job: { root: string; entryRel: string; entryName: string; older: string; newer: string; olderLabel: string; newerLabel: string }) => invoke('change:start', job) as Promise<{ ok: boolean; message?: string }>,
+    start: (job: ChangeJob) => invoke('change:start', job) as Promise<JobStart<number>>,
     onDone: (cb: (r: any) => void) => on('change:done', cb),
   },
   flow: {

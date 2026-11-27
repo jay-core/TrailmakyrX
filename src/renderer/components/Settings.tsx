@@ -31,6 +31,9 @@ const label = (d: SettingDef) => {
 async function set(key: string, value: unknown) {
   try { await api.settings.set(key, value); } catch (e) { flash(String(e).replace(/^Error: /, '')); }
 }
+async function setMany(pairs: [string, unknown][]) {
+  try { if (pairs.length) await api.settings.setMany(pairs); } catch (e) { flash(String(e).replace(/^Error: /, '')); }
+}
 
 interface Opt { value: string; label: string; group?: string; font?: boolean }
 
@@ -262,7 +265,7 @@ export default function Settings() {
               <span>{sectionOf(d.key).replace('colors.', '').replace('cards', 'preview cards').replace('editor', 'whole editor')}</span>
               <span class="doc">{SECTIONS.find((x) => x.name === sectionOf(d.key))?.doc}</span>
               <Show when={sectionOf(d.key) === 'colors.editor' && SETTINGS.some((x) => x.type === 'color' && settings()[x.key] !== x.default)}>
-                <button class="rst" onClick={async () => { for (const x of SETTINGS) if (x.type === 'color' && settings()[x.key] !== x.default) await set(x.key, x.default); }}>{t('reset all colours')}</button>
+                <button class="rst" onClick={() => setMany(SETTINGS.filter((x) => x.type === 'color' && settings()[x.key] !== x.default).map((x): [string, unknown] => [x.key, x.default]))}>{t('reset all colours')}</button>
               </Show>
             </div>
           </Show>

@@ -2,6 +2,7 @@ import { For, Show, createSignal, createMemo, onMount, onCleanup } from 'solid-j
 import { Portal } from 'solid-js/web';
 import { entries, lane, setLane } from '../lib/flowstore';
 import { fitInWindow } from '../lib/measure';
+import { focusOnMount } from '../lib/motion';
 
 export default function EntryMenu(props: { disabled: boolean }) {
   let box!: HTMLButtonElement;
@@ -28,7 +29,7 @@ export default function EntryMenu(props: { disabled: boolean }) {
       <Show when={at()}>
         <Portal>
           <div class="entrylist" ref={(el) => fitInWindow(el)} style={{ left: `${at()!.left}px`, top: `${at()!.bottom + 4}px` }} onKeyDown={key}>
-            <input type="text" placeholder="type to filter · ↑↓ Enter · Esc closes" value={filter()} ref={(el) => setTimeout(() => el.focus())} onInput={(e) => { setFilter(e.currentTarget.value); setHi(0); }} />
+            <input type="text" placeholder="type to filter · ↑↓ Enter · Esc closes" value={filter()} ref={focusOnMount} onInput={(e) => { setFilter(e.currentTarget.value); setHi(0); }} />
             <For each={shown()}>{(x, k) => (
               <button classList={{ on: x.i === lane(), hi: k() === hi() }} title={x.e.rel} onMouseEnter={() => setHi(k())} onClick={() => pick(x.i)}>
                 <span>{x.e.label}</span><small>{x.e.rel}</small>

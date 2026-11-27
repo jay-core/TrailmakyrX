@@ -1,7 +1,7 @@
-import { onMount, onCleanup, createEffect, createSignal, on } from 'solid-js';
+import { onMount, onCleanup, createEffect, createSignal, createMemo, on } from 'solid-js';
 import { EditorView, Decoration, DecorationSet, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { EditorState, StateField, StateEffect, RangeSetBuilder } from '@codemirror/state';
-import { editorExtensions, offsetToPos } from '../lib/cm';
+import { editorExtensions, layoutEffects, offsetToPos } from '../lib/cm';
 import { completionFor, hoverFor, lintSupport, attachView, indexEpoch } from '../lib/lsp';
 import { langOf, syntaxFor, serverLang } from '../lib/langs';
 import { sender, flush as flushOther } from '../lib/langlsp';
@@ -78,12 +78,12 @@ export default function Editor(props: { onScroll: () => void; onCursor: () => vo
     }, saver() ? 260 : 100);
   };
 
+  const layoutFor = (file: string) => { const s = settings(); return { tabSize: s['editor.tab_size'] ?? (langOf(file) === 'go' ? 8 : 4), wrap: !!s['editor.word_wrap'] || langOf(file) === 'markdown' }; };
   const makeState = (file: string, text: string) => {
-    const s = settings();
     return EditorState.create({
       doc: text,
       extensions: [
-        editorExtensions({ tabSize: s['editor.tab_size'] ?? (langOf(file) === 'go' ? 8 : 4), wrap: !!s['editor.word_wrap'] || langOf(file) === 'markdown', language: syntaxFor(file) }),
+        editorExtensions({ ...layoutFor(file), language: syntaxFor(file) }),
         langOf(file) === 'cpp' ? [completionFor(() => file), hoverFor(() => file)]
           : serverLang(file) ? [completionFor(() => file, sender(file), flushOther), hoverFor(() => file, sender(file))] : [],
         lintSupport, marksField, dimPlugin, gotoDefinition({ file: () => file, base: () => 0 }),
@@ -127,6 +127,14 @@ export default function Editor(props: { onScroll: () => void; onCursor: () => vo
     refreshForCursor(current, offsetToPos(view.state.doc, view.state.selection.main.head), true);
   }, { defer: true }));
 
+  const layoutKey = createMemo(() => `${settings()['editor.tab_size']}|${!!settings()['editor.word_wrap']}`);
+  createEffect(on(layoutKey, () => {
+    for (const [file, st] of states) {
+      const effects = layoutFor(file);
+      if (view && file === current) view.dispatch({ effects: layoutEffects(effects) });
+      else states.set(file, st.update({ effects: layoutEffects(effects) }).state);
+    }
+  }, { defer: true }));
   createEffect(() => {
     const fn = mainFn(), s = settings();
     levels(); win();

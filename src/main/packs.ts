@@ -3,6 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { compareVersions } from '../shared/versions';
+export { compareVersions };
 import { extractZip, extractTarZst, extractTarGz, extractGzProgram, UnpackStats } from './unpack';
 
 export type PackKind = 'toolchain' | 'clangd' | 'rust' | 'rust-analyzer' | 'python' | 'pyright' | 'go';
@@ -29,27 +31,32 @@ export function resolvePacksDir(besideApp: string, dataDir: string): { dir: stri
   }
 }
 
-export const unreadablePacks: string[] = [];
-export function listPacks(dir: string): PackManifest[] {
-  const out: PackManifest[] = [];
-  unreadablePacks.length = 0;
+export function readPacks(dir: string): { packs: PackManifest[]; unreadable: string[] } {
+  const packs: PackManifest[] = [], unreadable: string[] = [];
   for (const d of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (d.startsWith('.')) continue;
-    const file = [path.join(dir, d, MANIFEST)].find((f) => fs.existsSync(f));
+    const file = path.join(dir, d, MANIFEST);
+    if (!fs.existsSync(file)) continue;
     try {
-      const m = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-      if (m && typeof m.id === 'string' && typeof m.kind === 'string' && typeof m.version === 'string' && typeof m.name === 'string') out.push({ bin: 'bin', ...m });
-      else if (file) unreadablePacks.push(d);
-    } catch { unreadablePacks.push(d); }
+      const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (m && typeof m.id === 'string' && typeof m.kind === 'string' && typeof m.version === 'string' && typeof m.name === 'string') packs.push({ bin: 'bin', ...m });
+      else unreadable.push(d);
+    } catch { unreadable.push(d); }
   }
-  return out.sort((a, b) => a.kind.localeCompare(b.kind) || compareVersions(b.version, a.version));
+  packs.sort((a, b) => a.kind.localeCompare(b.kind) || compareVersions(b.version, a.version));
+  return { packs, unreadable };
+}
+export const listPacks = (dir: string): PackManifest[] => readPacks(dir).packs;
+
+export async function renameRetry(from: string, to: string, tries = 6): Promise<void> {
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(from, to); return; } catch (e) {
+      if (i >= tries - 1 || !['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
+  }
 }
 
-export function compareVersions(a: string, b: string): number {
-  const pa = a.split(/[.\-]/).map((x) => parseInt(x, 10) || 0), pb = b.split(/[.\-]/).map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
-  return 0;
-}
 
 export interface Source { repo: string; name: string; match: (asset: string) => { version: string; format: Release['format'] } | null }
 
@@ -123,10 +130,13 @@ async function download(url: string, to: string, total: number, onProgress: (p: 
   return hash.digest(algo === 'sha512' ? 'base64' : 'hex');
 }
 
-async function hashFile(file: string, onProgress: (p: Progress) => void): Promise<string> {
+export async function hashFile(file: string, onProgress: (p: Progress) => void): Promise<string> {
   const h = crypto.createHash('sha256'), total = fs.statSync(file).size;
-  let done = 0;
-  for await (const c of fs.createReadStream(file)) { h.update(c as Buffer); done += (c as Buffer).length; onProgress({ phase: 'download', done, total, note: 'reading the file' }); }
+  let done = 0, last = 0;
+  for await (const c of fs.createReadStream(file)) {
+    h.update(c as Buffer); done += (c as Buffer).length;
+    if (done - last > 1 << 20 || done === total) { last = done; onProgress({ phase: 'download', done, total, note: 'reading the file' }); }
+  }
   return h.digest('hex');
 }
 
@@ -172,7 +182,7 @@ export async function installRelease(rel: Release, dir: string, onProgress: (p: 
     };
     fs.writeFileSync(path.join(root, MANIFEST), JSON.stringify(manifest, null, 1));
     fs.rmSync(final, { recursive: true, force: true });
-    fs.renameSync(root, final);
+    await renameRetry(root, final);
     onProgress({ phase: 'done', done: 1, total: 1, note: [stats.refused.length ? `${stats.refused.length} unsafe entries were skipped` : '', note ?? ''].filter(Boolean).join(' · ') || undefined });
     return manifest;
   } finally {

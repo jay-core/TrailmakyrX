@@ -1,5 +1,6 @@
 import type { AstNode, Pos, Range } from './flowrun';
 import { extraNames } from './flowpairs';
+import { offsetAt } from './textindex';
 
 export interface Effects {
   owner?: string;
@@ -25,6 +26,7 @@ const NORETURN_MARK = /\[\[\s*(?:gnu::|std::)?noreturn\s*\]\]|\b_Noreturn\b|__at
 const LOCK_TYPE = /\b(?:lock_guard|unique_lock|scoped_lock|shared_lock)\b/;
 const LOCK_CALL = /^(?:pthread_mutex_(?:timed)?lock|pthread_rwlock_(?:rd|wr)lock|EnterCriticalSection|AcquireSRWLock\w+|WaitForSingleObject|xSemaphoreTake\w*|semTake|_*txe?_mutex_get|k_mutex_lock|osMutexAcquire|mtx_lock|OSMutexPend|rt_mutex_take)$/;
 const ALLOC_CALL = /^(?:malloc|calloc|realloc|strdup|aligned_alloc|pvPortMalloc|make_unique|make_shared|allocate_shared|_*txe?_byte_allocate|k_malloc|rt_malloc)$/;
+const fixedType = (t: string) => /\bconstexpr\b/.test(t) || /\*\s*const\s*$/.test(t) || (!t.includes('*') && /\bconst\b/.test(t));
 const ASSIGN = /^(?:=|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<=|>>=)$/;
 
 const kids = (n: AstNode) => n.children ?? [];
@@ -72,7 +74,7 @@ export function effects(fn: AstNode, text: string): Effects {
     const m = ownMember(n);
     if (m && !(parent.get(n)?.kind === 'CXXMemberCall' && kids(parent.get(n)!)[0] === n)) { add(written(n) ? out.writes : out.reads, m); continue; }
     if (m) continue;
-    if (n.kind === 'DeclRef' && / Var /.test(arc(n)) && n.detail && !locals.has(n.detail) && !/^const\b|\bconstexpr\b/.test(typeOf(n))) add(written(n) ? out.globalWrites : out.globalReads, n.detail);
+    if (n.kind === 'DeclRef' && / Var /.test(arc(n)) && n.detail && !locals.has(n.detail) && !fixedType(typeOf(n))) add(written(n) ? out.globalWrites : out.globalReads, n.detail);
     if (n.kind === 'CXXNew') add(out.allocates, `new ${typeOf(n).replace(/\s*\*$/, '')}`);
     if (n.kind === 'CXXThrow') add(out.throws, kids(n)[0] ? typeOf(kids(n)[0]) || src(kids(n)[0].range) : 'rethrow');
     if (n.kind === 'Var' && LOCK_TYPE.test(arc(n))) add(out.locks, src(n.range).replace(/^.*?[({]\s*/, '').replace(/\s*[)}].*$/, '') || n.detail || 'a lock');
@@ -152,8 +154,7 @@ function attributesBefore(text: string, off: number): string {
     i = open;
   }
 }
-const offsetIn = (text: string, p: Pos) => { let off = 0; for (let l = 0; l < p.line; l++) { const k = text.indexOf('\n', off); if (k < 0) return text.length; off = k + 1; } return off + p.character; };
+const offsetIn = (text: string, p: Pos) => offsetAt(text, p.line, p.character);
 function sliceRange(text: string, r: Range): string {
-  const off = (p: Pos) => { let o = 0; for (let l = 0; l < p.line; l++) { const i = text.indexOf('\n', o); if (i < 0) return text.length; o = i + 1; } return o + p.character; };
-  return text.slice(off(r.start), off(r.end)).replace(/\s+/g, ' ').trim();
+  return text.slice(offsetIn(text, r.start), offsetIn(text, r.end)).replace(/\s+/g, ' ').trim();
 }

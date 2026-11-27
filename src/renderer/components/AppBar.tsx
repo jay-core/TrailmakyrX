@@ -1,13 +1,12 @@
 import { GEAR } from './Header';
 import { menuOpen, setMenuOpen } from './AppMenu';
-import { setSettingsOpen, settings } from '../lib/store';
+import { setSettingsOpen, previewOn } from '../lib/store';
 import { api } from '../lib/api';
 import { compilerOpen, setCompilerOpen } from './CompilerWindow';
 import { t } from '../lib/i18n';
 import { refreshAll, refreshing } from '../lib/refresh';
 
 export default function AppBar() {
-  const previewOn = () => !!settings()['preview.enabled'];
   return (
     <>
       <div class="appsep" />

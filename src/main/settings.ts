@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { parse } from 'smol-toml';
+import { atomicWrite } from './files';
 import { SETTINGS, SettingDef, SettingProblem, Settings, defaults, validate, RETIRED } from '../shared/settings-schema';
 
 const BY_KEY = new Map(SETTINGS.map((d) => [d.key, d]));
@@ -12,15 +14,16 @@ function flatten(obj: Record<string, unknown>, prefix = '', out: Record<string, 
   return out;
 }
 
+const plainKey = (k: string) => k.split('.').map((p) => p.trim().replace(/^"(.*)"$|^'(.*)'$/, '$1$2')).join('.');
+
 export function lineOf(text: string, key: string): number {
-  const section = key.slice(0, key.lastIndexOf('.'));
-  const name = key.slice(key.lastIndexOf('.') + 1);
   const lines = text.split('\n');
   let current = '';
   for (let i = 0; i < lines.length; i++) {
     const h = lines[i].match(/^\s*\[([^\]]+)\]/);
-    if (h) { current = h[1].trim(); continue; }
-    if (current === section && new RegExp(`^\\s*${name}\\s*=`).test(lines[i])) return i + 1;
+    if (h) { current = plainKey(h[1]); continue; }
+    const m = lines[i].match(/^\s*([\w\-."' ]+?)\s*=/);
+    if (m && (current ? `${current}.${plainKey(m[1])}` : plainKey(m[1])) === key) return i + 1;
   }
   return 0;
 }
@@ -57,21 +60,53 @@ function tomlValue(v: unknown): string {
   return String(v);
 }
 
-function valueSpan(line: string): [number, number] {
-  const eq = line.indexOf('=');
-  let i = eq + 1;
-  while (line[i] === ' ' || line[i] === '\t') i++;
+function valueSpan(text: string, from: number): [number, number] {
+  let i = text.indexOf('=', from) + 1;
+  while (text[i] === ' ' || text[i] === '\t') i++;
   const start = i;
-  let inStr: string | null = null;
-  let end = line.length;
-  for (; i < line.length; i++) {
-    const c = line[i];
-    if (inStr) { if (c === '\\') i++; else if (c === inStr) inStr = null; continue; }
-    if (c === '"' || c === "'") inStr = c;
-    else if (c === '#') { end = i; break; }
+  let depth = 0;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
+      const q = text.slice(i, i + 3);
+      for (i += 3; i < text.length && !text.startsWith(q, i); i++) if (q === '"""' && text[i] === '\\') i++;
+      i += 2;
+    } else if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"' && text[i] !== '\n'; i++) if (text[i] === '\\') i++;
+    } else if (c === "'") {
+      for (i++; i < text.length && text[i] !== "'" && text[i] !== '\n'; i++);
+    } else if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') depth--;
+    else if (c === '#') {
+      if (depth <= 0) break;
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (c === '\n' && depth <= 0) break;
   }
-  while (end > start && /\s/.test(line[end - 1])) end--;
+  let end = Math.min(i, text.length);
+  while (end > start && /\s/.test(text[end - 1])) end--;
   return [start, end];
+}
+
+function edited(text: string, key: string, value: unknown): string {
+  const lines = text.split('\n');
+  const ln = lineOf(text, key);
+  const name = key.slice(key.lastIndexOf('.') + 1);
+  if (ln) {
+    const lineStart = lines.slice(0, ln - 1).reduce((n, l) => n + l.length + 1, 0);
+    const [s, e] = valueSpan(text, lineStart);
+    const v = tomlValue(value);
+    const eol = text.indexOf('\n', e) < 0 ? text.length : text.indexOf('\n', e);
+    const pad = text.slice(e, eol).match(/^\s*/)![0];
+    const rest = text.slice(e + pad.length, eol);
+    const oneLine = !text.slice(s, e).includes('\n');
+    const newPad = rest ? ' '.repeat(oneLine ? Math.max(1, e - s + pad.length - v.length) : 1) : '';
+    return text.slice(0, s) + v + (rest ? newPad + rest : '') + text.slice(eol);
+  }
+  const section = key.slice(0, key.lastIndexOf('.'));
+  const header = lines.findIndex((l) => { const h = l.match(/^\s*\[([^\]]+)\]/); return !!h && plainKey(h[1]) === section; });
+  const entry = `${name} = ${tomlValue(value)}`;
+  if (header >= 0) { lines.splice(header + 1, 0, entry); return lines.join('\n'); }
+  return text.replace(/\n*$/, '\n') + `\n[${section}]\n${entry}\n`;
 }
 
 export function setSetting(text: string, key: string, value: unknown): string {
@@ -79,23 +114,28 @@ export function setSetting(text: string, key: string, value: unknown): string {
   if (!def) throw new Error(`unknown setting ${key}`);
   const r = validate(def, value);
   if (!r.ok) throw new Error(`${key} ${r.message}`);
-  const lines = text.split('\n');
-  const ln = lineOf(text, key);
-  const name = key.slice(key.lastIndexOf('.') + 1);
-  if (ln) {
-    const line = lines[ln - 1];
-    const [s, e] = valueSpan(line);
-    const oldLen = e - s;
-    const v = tomlValue(value);
-    const pad = line.slice(e).match(/^\s*/)![0];
-    const rest = line.slice(e + pad.length);
-    const newPad = rest ? ' '.repeat(Math.max(1, oldLen + pad.length - v.length)) : '';
-    lines[ln - 1] = line.slice(0, s) + v + (rest ? newPad + rest : '');
-    return lines.join('\n');
+  const out = edited(text, key, value);
+  let back: unknown;
+  try { back = flatten(parse(out) as Record<string, unknown>)[key]; } catch { back = undefined; }
+  if (JSON.stringify(back) !== JSON.stringify(value)) throw new Error(`${key} could not be written without breaking settings.toml, so the file is unchanged`);
+  return out;
+}
+
+export class SettingsFile {
+  private text = '';
+  settings: Settings = defaults();
+  problems: SettingProblem[] = [];
+  constructor(readonly file: string) { this.reload(true); }
+  reload(force = false): boolean {
+    const text = fs.readFileSync(this.file, 'utf8');
+    if (!force && text === this.text) return false;
+    this.text = text;
+    ({ settings: this.settings, problems: this.problems } = loadSettings(text));
+    return true;
   }
-  const section = key.slice(0, key.lastIndexOf('.'));
-  const header = lines.findIndex((l) => l.match(/^\s*\[([^\]]+)\]/)?.[1].trim() === section);
-  const entry = `${name} = ${tomlValue(value)}`;
-  if (header >= 0) { lines.splice(header + 1, 0, entry); return lines.join('\n'); }
-  return text.replace(/\n*$/, '\n') + `\n[${section}]\n${entry}\n`;
+  set(key: string, value: unknown): void { this.setMany([[key, value]]); }
+  setMany(pairs: [string, unknown][]): void {
+    atomicWrite(this.file, pairs.reduce((text, [k, v]) => setSetting(text, k, v), fs.readFileSync(this.file, 'utf8')));
+    this.reload();
+  }
 }

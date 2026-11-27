@@ -3,8 +3,14 @@ import { api } from './api';
 import { states } from './store';
 import { builtText } from './flow';
 
-const texts = new Map<string, string[] | null>(), unread = new Set<string>();
+const texts = new Map<string, string[] | null>(), unread = new Set<string>(), reading = new Map<string, Promise<void>>();
 const [textTick, setTextTick] = createSignal(0);
+let tickQueued = false;
+const tickSoon = () => {
+  if (tickQueued) return;
+  tickQueued = true;
+  requestAnimationFrame(() => { tickQueued = false; setTextTick(textTick() + 1); });
+};
 export { textTick };
 export const cannotRead = (file: string) => { textTick(); return unread.has(file); };
 export const clearSeqTexts = () => { texts.clear(); unread.clear(); setTextTick(textTick() + 1); };
@@ -27,7 +33,13 @@ export function lines(file: string): string[] | null {
   if (known != null) { const l = known.split('\n'); texts.set(file, l); return l; }
   if (file && !texts.has(file)) {
     texts.set(file, null);
-    (api.fs.read(file) as Promise<string>).then((s) => { texts.set(file, s.split('\n')); setTextTick(textTick() + 1); }).catch(() => { unread.add(file); setTextTick(textTick() + 1); });
+    const p = (api.fs.read(file) as Promise<string>).then((s) => { texts.set(file, s.split('\n')); tickSoon(); }).catch(() => { unread.add(file); tickSoon(); });
+    reading.set(file, p.finally(() => reading.delete(file)));
   }
   return null;
+}
+export async function whenRead(files: Iterable<string>): Promise<void> {
+  const list = [...files];
+  for (const f of list) lines(f);
+  await Promise.all(list.map((f) => reading.get(f)));
 }

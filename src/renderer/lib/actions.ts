@@ -1,12 +1,13 @@
 import { createSignal } from 'solid-js';
-import { api, fileToUri, uriToFile, relPath, Range } from './api';
+import { api, fileToUri, uriToFile, relPath, under, Range } from './api';
 import { openSearch } from './search';
 import { lspState, diagnosticsFor, ensureOpen } from './lsp';
-import { files, states, openFile, onDocChanged, getMainView, root, flash, save, saveAll, setPage, setSettingsOpen, openFolder, closeFile, forgetFile } from './store';
+import { files, states, openFile, onDocChanged, getMainView, root, flash, save, saveAll, setPage, setSettingsOpen, openFolder, closeFile, forgetFile, previewOn } from './store';
 import { undo, redo, selectAll } from '@codemirror/commands';
 import { openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { posToOffset, offsetToPos } from './cm';
+import { pushTo } from '../../shared/maps';
 
 export interface PaletteItem { label: string; detail?: string; run: () => void }
 export interface PaletteState { placeholder: string; items?: PaletteItem[]; prompt?: { value: string; accept: (v: string) => void } }
@@ -17,7 +18,7 @@ const req = (method: string, params: unknown) => api.lsp.request(method, params)
 export async function applyWorkspaceEdit(edit: any): Promise<number> {
   const byFile = new Map<string, { range: Range; newText: string }[]>();
   for (const [uri, edits] of Object.entries(edit?.changes ?? {})) byFile.set(uriToFile(uri), edits as any);
-  for (const dc of edit?.documentChanges ?? []) if (dc.textDocument && dc.edits) byFile.set(uriToFile(dc.textDocument.uri), [...(byFile.get(uriToFile(dc.textDocument.uri)) ?? []), ...dc.edits]);
+  for (const dc of edit?.documentChanges ?? []) if (dc.textDocument && dc.edits) pushTo(byFile, uriToFile(dc.textDocument.uri), ...dc.edits);
   const back = files.active;
   for (const [file, edits] of byFile) {
     if (!states.has(file)) await openFile(file);
@@ -118,7 +119,7 @@ export async function goToSymbol() {
   symbolQuery = async (q: string) => {
     if (!q) return [];
     for (const f of files.list) await ensureOpen(f.path);
-    const res = ((await req('workspace/symbol', { query: q }).catch(() => [])) as any[]).filter((s) => uriToFile(s.location.uri).startsWith(root()));
+    const res = ((await req('workspace/symbol', { query: q }).catch(() => [])) as any[]).filter((s) => under(root(), uriToFile(s.location.uri)));
     return res.slice(0, 60).map((s) => ({ label: `${s.containerName ? s.containerName + '::' : ''}${s.name}`, detail: `${relPath(root(), uriToFile(s.location.uri))}:${s.location.range.start.line + 1}`, run: () => openFile(uriToFile(s.location.uri), s.location.range.start) }));
   };
 }
@@ -174,36 +175,45 @@ const findHere = () => {
   if (v) openSearchPanel(v); else withView(openSearchPanel)();
 };
 
-export const COMMANDS: Record<string, () => void> = {
-  newFile, openFile: openFileDialog, openFolder: openFolderDialog, save: () => save(), saveAs, saveAll, closeFile: closeActive,
-  undo: withView(undo), redo: withView(redo), selectAll: withView(selectAll), find: findHere,
-  quickOpen, goToSymbol: () => goToSymbol(), searchFolder: () => openSearch(), commandPalette: () => commandPalette(),
-  showEditor: () => setPage('editor'), showFlow: () => setPage('flow'), settings: () => setSettingsOpen(true),
-  togglePreview: () => api.settings.get().then((x: any) => api.settings.set('preview.enabled', !x.settings['preview.enabled'])),
-};
+export const togglePreview = () => api.settings.set('preview.enabled', !previewOn());
+
+interface Keys { key: string; mod?: boolean; shift?: boolean; alt?: boolean }
+interface Command { id: string; run: () => void; label?: string; hint?: string; keys?: Keys }
+const REGISTRY: Command[] = [
+  { id: 'newFile', run: newFile, label: 'New file', hint: '⌘/Ctrl N', keys: { key: 'n', mod: true, shift: false } },
+  { id: 'openFile', run: openFileDialog, label: 'Open file…', hint: '⌘/Ctrl ⇧ O', keys: { key: 'o', mod: true, shift: true } },
+  { id: 'openFolder', run: openFolderDialog, label: 'Open folder…', hint: '⌘/Ctrl O', keys: { key: 'o', mod: true, shift: false } },
+  { id: 'saveAs', run: saveAs, label: 'Save as…', hint: '⌘/Ctrl ⇧ S', keys: { key: 's', mod: true, shift: true, alt: false } },
+  { id: 'closeFile', run: closeActive, label: 'Close file', hint: '⌘/Ctrl W', keys: { key: 'w', mod: true, shift: false } },
+  { id: 'quickOpen', run: () => quickOpen(), label: 'Quick open file', hint: '⌘/Ctrl P', keys: { key: 'p', mod: true, shift: false } },
+  { id: 'goToSymbol', run: () => goToSymbol(), label: 'Go to symbol in project', hint: '⌘/Ctrl T', keys: { key: 't', mod: true } },
+  { id: 'searchFolder', run: () => openSearch(), label: 'Search in the folder', hint: '⌘/Ctrl ⇧ F', keys: { key: 'f', mod: true, shift: true } },
+  { id: 'save', run: () => save(), label: 'Save', hint: '⌘/Ctrl S' },
+  { id: 'saveAll', run: saveAll, label: 'Save all', hint: '⌘/Ctrl ⌥ S', keys: { key: 's', mod: true, alt: true } },
+  { id: 'rename', run: () => rename(), label: 'Rename symbol', hint: 'F2', keys: { key: 'F2' } },
+  { id: 'quickFix', run: () => quickFix(), label: 'Fixes and refactorings', hint: '⌘/Ctrl .', keys: { key: '.', mod: true } },
+  { id: 'findReferences', run: () => findReferences(), label: 'Find references', hint: '⇧F12', keys: { key: 'F12', shift: true } },
+  { id: 'showFlow', run: () => setPage('flow'), label: 'Show flow', hint: '' },
+  { id: 'showEditor', run: () => setPage('editor'), label: 'Show editor', hint: '' },
+  { id: 'togglePreview', run: togglePreview, label: 'Show / hide preview panes', hint: '⌘/Ctrl ⇧ E', keys: { key: 'e', mod: true, shift: true } },
+  { id: 'settings', run: () => setSettingsOpen(true), label: 'Settings', hint: '⌘/Ctrl ,', keys: { key: ',', mod: true } },
+  { id: 'commandPalette', run: () => commandPalette(), keys: { key: 'p', mod: true, shift: true } },
+  { id: 'undo', run: withView(undo) },
+  { id: 'redo', run: withView(redo) },
+  { id: 'selectAll', run: withView(selectAll) },
+  { id: 'find', run: findHere },
+];
+export const COMMANDS: Record<string, () => void> = Object.fromEntries(REGISTRY.map((c) => [c.id, c.run]));
 api.menu.onCommand((id) => COMMANDS[id]?.());
 
+const fits = (want: boolean | undefined, has: boolean) => want === undefined || want === has;
+export function commandForKey(e: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): Command | null {
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key, mod = e.metaKey || e.ctrlKey;
+  return REGISTRY.find((c) => c.keys && c.keys.key === key && (!c.keys.mod || mod) && fits(c.keys.shift, e.shiftKey) && fits(c.keys.alt, e.altKey)) ?? null;
+}
+
 export function commandPalette() {
-  const cmds: [string, string, () => void][] = [
-    ['New file', '⌘/Ctrl N', newFile],
-    ['Open file…', '⌘/Ctrl ⇧ O', openFileDialog],
-    ['Open folder…', '⌘/Ctrl O', openFolderDialog],
-    ['Save as…', '⌘/Ctrl ⇧ S', saveAs],
-    ['Close file', '⌘/Ctrl W', closeActive],
-    ['Quick open file', '⌘/Ctrl P', quickOpen],
-    ['Go to symbol in project', '⌘/Ctrl T', goToSymbol],
-    ['Search in the folder', '⌘/Ctrl ⇧ F', () => openSearch()],
-    ['Save', '⌘/Ctrl S', () => save()],
-    ['Save all', '⌘/Ctrl ⌥ S', saveAll],
-    ['Rename symbol', 'F2', rename],
-    ['Fixes and refactorings', '⌘/Ctrl .', quickFix],
-    ['Find references', '⇧F12', findReferences],
-    ['Show flow', '', () => setPage('flow')],
-    ['Show editor', '', () => setPage('editor')],
-    ['Show / hide preview panes', '⌘/Ctrl ⇧ E', () => api.settings.get().then((x: any) => api.settings.set('preview.enabled', !x.settings['preview.enabled']))],
-    ['Settings', '⌘/Ctrl ,', () => setSettingsOpen(true)],
-  ];
-  setPalette({ placeholder: 'command…', items: cmds.map(([label, detail, run]) => ({ label, detail, run })) });
+  setPalette({ placeholder: 'command…', items: REGISTRY.filter((c) => c.label).map((c) => ({ label: c.label!, detail: c.hint ?? '', run: c.run })) });
 }
 
 export function fuzzy(q: string, s: string): number | null {

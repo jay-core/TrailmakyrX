@@ -9,7 +9,7 @@ type Lang = 'rust' | 'python' | 'go';
 const LANG_ID: Record<Lang, string> = { rust: 'rust', python: 'python', go: 'go' };
 export const [langStatus, setLangStatus] = createSignal<Partial<Record<Lang, string>>>({});
 
-let root = '';
+let root = '', resets = 0;
 const started = new Map<Lang, Promise<boolean>>();
 const versions = new Map<string, number>();
 const diags = new Map<string, Diagnostic[]>();
@@ -17,7 +17,7 @@ const views = new Map<string, EditorView>();
 const waiting = new Map<string, string>();
 
 export function resetLanguages(folder: string) {
-  root = folder; started.clear(); versions.clear(); diags.clear(); waiting.clear(); setLangStatus({});
+  root = folder; resets++; started.clear(); versions.clear(); diags.clear(); waiting.clear(); setLangStatus({});
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
 }
@@ -27,10 +27,14 @@ function ensure(lang: Lang): Promise<boolean> {
   let p = started.get(lang);
   if (!p) {
     setLangStatus({ ...langStatus(), [lang]: 'starting' });
-    p = (api.lang.start(lang, root) as Promise<{ ok: boolean; message?: string; name?: string }>).then((r) => {
-      setLangStatus({ ...langStatus(), [lang]: r.ok ? `${r.name} ready` : r.message ?? 'unavailable' });
-      return r.ok;
-    });
+    const gen = resets;
+    p = (api.lang.start(lang, root) as Promise<{ ok: boolean; message?: string; name?: string }>)
+      .then((r) => ({ ok: r.ok, note: r.ok ? `${r.name} ready` : r.message ?? 'unavailable' }), (e) => ({ ok: false, note: String((e as Error)?.message ?? e) }))
+      .then(({ ok, note }) => {
+        if (gen !== resets) return false;
+        setLangStatus({ ...langStatus(), [lang]: note });
+        return ok;
+      });
     started.set(lang, p);
   }
   return p;

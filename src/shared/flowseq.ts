@@ -1,4 +1,5 @@
 import type { Run, RunRow, RunFrame } from './flowrun';
+import { pushTo } from './maps';
 
 export interface Seq {
   run: Run;
@@ -25,7 +26,7 @@ export function buildSeq(run: Run, opts: { fold: boolean } = { fold: true }): Se
   for (let i = 0; i < R.length; i++) {
     if (folds(i)) {
       const c = R[i].caller!;
-      uses.set(c, [...(uses.get(c) ?? []), i]);
+      const u = uses.get(c); if (u) u.push(i); else uses.set(c, [i]);
       itemOf[i] = itemOf[c];
       continue;
     }
@@ -227,7 +228,7 @@ export function stackSeq(s: Seq, o: Omit<GeomOpts, 'boxH'>): SeqStack {
   const hidden = hiddenBy(s, o.folded);
   if (o.skip) for (let i = o.skip[0]; i <= o.skip[1]; i++) hidden.add(i);
   const startsAt = new Map<number, number[]>();
-  for (const [f, [a]] of s.span) if (s.run.frames[f].kind === 'loop' && !hidden.has(a)) startsAt.set(a, [...(startsAt.get(a) ?? []), f]);
+  for (const [f, [a]] of s.span) if (s.run.frames[f].kind === 'loop' && !hidden.has(a)) { const l = startsAt.get(a); if (l) l.push(f); else startsAt.set(a, [f]); }
   for (const l of startsAt.values()) l.sort((p, q) => depthOf(s.run.frames, p) - depthOf(s.run.frames, q));
   const y: number[] = [], h: number[] = [], slotY = new Map<number, number>(), slotAt = new Map<number, number>();
   let yy = o.top;
@@ -418,7 +419,7 @@ export function stepFacts(s: Seq, at: number, passes: Record<number, number>): F
     if (e.allocates.length) out.push({ head: 'allocates', text: e.allocates.join(' · '), grade: 'proved' });
     if (e.throws.length) out.push({ head: 'throws', text: e.throws.join(' · '), grade: 'proved' });
   }
-  for (const f of findingsAt(s.run).get(row) ?? []) out.push({ head: f.kind === 'race' ? 'two threads' : 'result unused', text: f.text, grade: f.grade, steps: f.rows });
+  for (const f of findingsAt(s.run).get(row) ?? []) out.push({ head: f.kind === 'race' ? 'two threads' : f.kind === 'pair' ? 'left open' : 'result unused', text: f.text, grade: f.grade, steps: f.rows });
   if (r.kind === 'step') {
     const kids = (kidsOf(s.run).get(row) ?? []).map((i) => ({ x: R[i], i }));
     if (kids.length) out.push({ head: 'calls', text: kids.map(({ x, i }) => (x.kind === 'step' ? `${x.n} ${x.name}` : x.kind === 'ref' ? `→ ${num(i)} ${x.name}` : x.kind === 'indirect' ? `⇢ ${x.text}` : `${x.name} (named)`)).join(' · '), grade: 'proved', steps: kids.map(({ i }) => i) });
@@ -487,7 +488,7 @@ export function codeBlocks(s: Seq, detail: (row: number) => Detail, text: (file:
       }
       if (!rows.length) return;
       const shown = rows.length > MAX_BLOCK && !whole(it) ? [...rows.slice(0, MAX_BLOCK - 1), { n: MORE_LINES, text: `… ${rows.length - MAX_BLOCK + 1} more lines`, depth: 0 }] : rows;
-      out.set(after, [...(out.get(after) ?? []), { owner: it, lines: shown }]);
+      pushTo(out, after, { owner: it, lines: shown });
     };
     let at = from, after = it;
     for (const c of calls) {
@@ -557,7 +558,7 @@ function findingsIn(run: Run): Finding[] {
     const e = fx[r.key];
     if (!e) return;
     const t = threadOf(run, i), locked = e.locks.length > 0;
-    const put = (k: string, write: boolean) => uses.set(k, [...(uses.get(k) ?? []), { row: i, thread: t, write, locked }]);
+    const put = (k: string, write: boolean) => { const u = uses.get(k), x = { row: i, thread: t, write, locked }; if (u) u.push(x); else uses.set(k, [x]); };
     for (const m of e.writes) put(`${e.owner ?? r.file}::${m}`, true);
     for (const m of e.reads) put(`${e.owner ?? r.file}::${m}`, false);
     for (const g of e.globalWrites) put(`::${g}`, true);

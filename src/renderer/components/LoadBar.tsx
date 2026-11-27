@@ -44,12 +44,18 @@ export default function LoadBar() {
       if (want != null && fills[k] !== want) more = true;
       if (ps[k].state === 'run' && want == null && !still) more = true;
       const part: BarPart = { state: ps[k].state, fill: fills[k] };
+      const lit: [number, number, number][] = [];
+      g.fillStyle = hover() === k ? HOVER : DIM;
+      g.beginPath();
       for (let c = 0; c <= gr.cols; c++) for (let r = 0; r <= gr.rows; r++) {
         const x = dotX(gr, c), y = dotY(gr, r), a = level(gr, part, x, y, phase);
-        g.fillStyle = hover() === k ? HOVER : DIM;
-        g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
-        if (a > 0.004) { g.globalAlpha = a; g.fillStyle = LIT; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.globalAlpha = 1; }
+        g.moveTo(x + R, y); g.arc(x, y, R, 0, 7);
+        if (a > 0.004) lit.push([x, y, a]);
       }
+      g.fill();
+      g.fillStyle = LIT;
+      for (const [x, y, a] of lit) { g.globalAlpha = a; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }
+      g.globalAlpha = 1;
     });
     if (more) frame = requestAnimationFrame(paint); else last = 0;
   };

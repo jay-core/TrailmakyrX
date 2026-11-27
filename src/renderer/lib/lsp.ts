@@ -2,11 +2,12 @@ import { createSignal } from 'solid-js';
 import { EditorView, hoverTooltip, Tooltip } from '@codemirror/view';
 import { CompletionContext, CompletionResult, autocompletion } from '@codemirror/autocomplete';
 import { setDiagnostics, Diagnostic as CmDiagnostic, linter } from '@codemirror/lint';
-import { api, fileToUri, uriToFile, CallItem, OutgoingCall, DocSymbol, Diagnostic, Pos, FN_KINDS } from './api';
+import { api, fileToUri, uriToFile, under, CallItem, OutgoingCall, DocSymbol, Diagnostic, Pos, FN_KINDS } from './api';
 import { posToOffset, offsetToPos } from './cm';
 import { parseCpp, offsetOf, lineOf } from '../../shared/flowcore';
 import { serverLang, langOf, markCpp } from './langs';
 import * as other from './langlsp';
+import { NOT_PROJECT } from '../../shared/skips';
 
 export const [lspState, setLspState] = createSignal<'off' | 'starting' | 'ready' | 'failed'>('off');
 export const [lspMessage, setLspMessage] = createSignal('');
@@ -23,9 +24,10 @@ export const errorList = () => {
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.character - b.character);
 };
 const views = new Map<string, EditorView>();
-let root = '';
+let root = '', startGen = 0;
 
 export async function startLsp(folder: string) {
+  const gen = ++startGen;
   root = folder;
   other.resetLanguages(folder);
   versions.clear(); diags.clear();
@@ -34,6 +36,7 @@ export async function startLsp(folder: string) {
   background.length = 0;
   setLspState('starting');
   const r = (await api.lsp.start(folder)) as { ok: boolean; message?: string; clangd?: string };
+  if (gen !== startGen) return;
   setLspState(r.ok ? 'ready' : 'failed');
   setLspMessage(r.ok ? '' : r.message ?? 'clangd failed to start');
 }
@@ -54,7 +57,7 @@ api.lsp.onNotify((method, params) => {
       const m = /^(\d+)\/(\d+)$/.exec(String(v.message ?? '').trim());
       setIndexProgress({ ...(m ? { done: +m[1], of: +m[2] } : {}), ...(v.percentage != null ? { pct: +v.percentage } : {}) });
     }
-    else if (v.kind === 'end') { setIndexing(null); setIndexProgress(null); defCache.clear(); setIndexEpoch((n) => n + 1); }
+    else if (v.kind === 'end') { setIndexing(null); setIndexProgress(null); defs.clear(); setIndexEpoch((n) => n + 1); }
   } else if (method === '$/exit') {
     const now = Date.now();
     while (stops.length && now - stops[0] > 60_000) stops.shift();
@@ -152,6 +155,8 @@ export function promote(file: string) { const i = background.indexOf(file); if (
 
 const req = <T>(method: string, params: unknown) => (lspState() === 'ready' ? (api.lsp.request(method, params) as Promise<T>) : Promise.reject(new Error('clangd not ready')));
 
+export const sortBoost = (sortText: unknown) => -(parseInt(String(sortText ?? '').slice(0, 8), 16) || 0) / 1e9;
+
 const KIND: Record<number, string> = { 2: 'method', 3: 'function', 4: 'function', 5: 'property', 6: 'variable', 7: 'class', 8: 'interface', 9: 'namespace', 10: 'property', 13: 'enum', 14: 'keyword', 21: 'constant', 22: 'class', 25: 'type' };
 type Send = (method: string, params: unknown) => Promise<any>;
 export function completionFor(file: () => string, send: Send = req, flush: (file: string, text: string) => void = flushDoc) {
@@ -172,7 +177,7 @@ export function completionFor(file: () => string, send: Send = req, flush: (file
         from,
         options: items.slice(0, 200).map((it) => {
           const insert: string = it.textEdit?.newText ?? it.insertText ?? it.label;
-          return { label: String(it.filterText ?? it.label).trim(), displayLabel: String(it.label).trim(), detail: it.detail ?? '', type: KIND[it.kind] ?? 'text', apply: insert, boost: -(it.sortText ? parseInt(String(it.sortText), 16) || 0 : 0) / 1e9 };
+          return { label: String(it.filterText ?? it.label).trim(), displayLabel: String(it.label).trim(), detail: it.detail ?? '', type: KIND[it.kind] ?? 'text', apply: insert, boost: sortBoost(it.sortText) };
         }),
         validFor: /^[\w]*$/,
       };
@@ -263,12 +268,33 @@ export async function workspaceSymbols(query: string): Promise<{ name: string; k
   try { return ((await req('workspace/symbol', { query })) as any[]) ?? []; } catch { return []; }
 }
 export const projectRoot = () => root;
-export const inProject = (file: string) => !!root && file.startsWith(root) && !/[\\/](build|third_party|external)[\\/]/.test(file.slice(root.length));
+export const inProject = (file: string) => under(root, file) && !NOT_PROJECT.test(file.slice(root.length));
 
-const defCache = new Map<string, CallItem>();
+class Definitions {
+  private byUri = new Map<string, Map<string, CallItem>>();
+  private into = new Map<string, Set<string>>();
+  private uriOf = (k: string) => k.slice(0, k.lastIndexOf('#'));
+  get(k: string) { return this.byUri.get(this.uriOf(k))?.get(k); }
+  set(k: string, v: CallItem) {
+    const u = this.uriOf(k);
+    let m = this.byUri.get(u);
+    if (!m) this.byUri.set(u, (m = new Map()));
+    m.set(k, v);
+    let s = this.into.get(v.uri);
+    if (!s) this.into.set(v.uri, (s = new Set()));
+    s.add(k);
+  }
+  forget(u: string) {
+    this.byUri.delete(u);
+    for (const k of this.into.get(u) ?? []) this.byUri.get(this.uriOf(k))?.delete(k);
+    this.into.delete(u);
+  }
+  clear() { this.byUri.clear(); this.into.clear(); }
+}
+const defs = new Definitions();
 export async function resolveDefinition(item: CallItem): Promise<CallItem> {
   const k = `${item.uri}#${item.selectionRange.start.line}:${item.selectionRange.start.character}`;
-  const hit = defCache.get(k);
+  const hit = defs.get(k);
   if (hit) return hit;
   let out = item;
   if (HEADER.test(item.uri)) {
@@ -280,20 +306,21 @@ export async function resolveDefinition(item: CallItem): Promise<CallItem> {
   }
   out = await withBody(out);
   const hasBody = out.range.end.line > out.range.start.line || !HEADER.test(out.uri);
-  if (hasBody) defCache.set(k, out);
+  if (hasBody) defs.set(k, out);
   return out;
 }
 const HEADER = /\.(h|hh|hpp|hxx|inl|ipp)$/i;
 
-const parsedLib = new Map<string, { text: string; tree: ReturnType<typeof parseCpp> }>();
+const parsed = new Map<string, { text: string; tree: ReturnType<typeof parseCpp> }>();
 export async function withBody(item: CallItem): Promise<CallItem> {
   const file = uriToFile(item.uri);
-  let hit = parsedLib.get(file);
+  let hit = parsed.get(file);
   if (!hit) {
     let text = '';
     try { text = (await api.fs.read(file)) as string; } catch { return item; }
     hit = { text, tree: parseCpp(text) };
-    if (!inProject(file)) { if (parsedLib.size > 30) parsedLib.clear(); parsedLib.set(file, hit); }
+    if (parsed.size >= 30) parsed.delete(parsed.keys().next().value!);
+    parsed.set(file, hit);
   }
   const { text, tree } = hit;
   const off = offsetOf(text, item.selectionRange.start.line, item.selectionRange.start.character);
@@ -305,9 +332,11 @@ export async function withBody(item: CallItem): Promise<CallItem> {
   }
   return item;
 }
-export const clearDefinitionCache = () => { defCache.clear(); parsedLib.clear(); };
+export const clearDefinitionCache = () => { defs.clear(); parsed.clear(); };
+const [editTick, setEditTick] = createSignal(0);
+export { editTick };
 export function forgetDefinitionsIn(file: string) {
-  const u = fileToUri(file);
-  for (const [k, v] of defCache) if (v.uri === u || k.startsWith(`${u}#`)) defCache.delete(k);
-  parsedLib.delete(file);
+  setEditTick((n) => n + 1);
+  defs.forget(fileToUri(file));
+  parsed.delete(file);
 }

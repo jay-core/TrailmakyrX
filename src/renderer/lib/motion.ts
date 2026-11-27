@@ -1,4 +1,5 @@
 export const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+export const focusOnMount = (el: HTMLElement) => queueMicrotask(() => el.focus());
 
 export function onScreen(col: HTMLElement, selector: string): HTMLElement[] {
   const c = col.getBoundingClientRect();

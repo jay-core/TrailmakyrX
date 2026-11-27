@@ -1,6 +1,6 @@
 import { EditorView, Decoration, DecorationSet, WidgetType, keymap } from '@codemirror/view';
 import { EditorState, StateField, StateEffect, Extension, Prec } from '@codemirror/state';
-import { definitionAt, lspState, indexing, indexEpoch, diagnosticsFor, Loc } from './lsp';
+import { definitionAt, lspState, indexing, indexEpoch, editTick, diagnosticsFor, Loc } from './lsp';
 import { openFile, flash, states } from './store';
 import { api, basename } from './api';
 import { cardExtensions } from './cm';
@@ -57,9 +57,10 @@ const field = StateField.define<{ link: DecorationSet; peek: DecorationSet; peek
 });
 
 const cache = new Map<string, Promise<Loc | null>>();
-let cacheEpoch = -1;
-function lookup(file: string, line: number, character: number, name: string): Promise<Loc | null> {
-  if (cacheEpoch !== indexEpoch()) { cache.clear(); cacheEpoch = indexEpoch(); }
+let cacheEpoch = '';
+export function lookup(file: string, line: number, character: number, name: string): Promise<Loc | null> {
+  const epoch = `${indexEpoch()}:${editTick()}`;
+  if (cacheEpoch !== epoch) { cache.clear(); cacheEpoch = epoch; }
   const k = `${file}:${line}:${character}:${name}`;
   if (!cache.has(k)) cache.set(k, definitionAt(file, { line, character }).then((l) => { if (!l) cache.delete(k); return l; }).catch(() => { cache.delete(k); return null; }));
   return cache.get(k)!;

@@ -9,7 +9,8 @@ export default function Palette() {
   let input!: HTMLInputElement;
   onMount(() => { input.focus(); input.select(); });
   const close = () => { clearSymbolQuery(); setPalette(null); };
-  createEffect(on(q, async (v) => { if (symbolQuery) setRemote(await symbolQuery(v)); setSel(0); }));
+  let asked = 0;
+  createEffect(on(q, async (v) => { const n = ++asked; if (symbolQuery) { const r = await symbolQuery(v); if (n !== asked) return; setRemote(r); } setSel(0); }));
   const items = createMemo(() => {
     const p = palette();
     if (!p || p.prompt) return [];

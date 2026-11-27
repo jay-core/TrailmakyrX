@@ -2,6 +2,8 @@ import { For, Show, createSignal, createResource, onMount, onCleanup } from 'sol
 import { api } from '../lib/api';
 import { flash, restartLsp } from '../lib/store';
 import { afterPaint } from '../lib/motion';
+import { compareVersions } from '../../shared/versions';
+import { readJson, keepJson } from '../lib/persist';
 
 export const [compilerOpen, setCompilerOpen] = createSignal(false);
 
@@ -24,8 +26,8 @@ interface Release { kind: Kind; name: string; version: string; asset: string; si
 type Progress = { id: string; phase: string; done: number; total: number; note?: string };
 
 const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${Math.round(n / 1e6)} MB`);
-const newer = (a: string, b: string) => { const pa = a.split(/[.\-]/).map(Number), pb = b.split(/[.\-]/).map(Number); for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0); return false; };
-const stored = () => { try { return JSON.parse(localStorage.getItem('litho.compiler.pos') ?? 'null') as { x: number; y: number } | null; } catch { return null; } };
+const newer = (a: string, b: string) => compareVersions(a, b) > 0;
+const stored = () => readJson<{ x: number; y: number } | null>('litho.compiler.pos', null);
 
 export default function CompilerWindow() {
   const [info, { refetch }] = createResource(async () => (await api.compiler.info()) as Info);
@@ -53,7 +55,7 @@ export default function CompilerWindow() {
     e.preventDefault();
     const sx = e.clientX - pos().x, sy = e.clientY - pos().y;
     const move = (m: PointerEvent) => setPos(reach(m.clientX - sx, m.clientY - sy));
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); try { localStorage.setItem('litho.compiler.pos', JSON.stringify(pos())); } catch {  } };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); keepJson('litho.compiler.pos', pos()); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
 
@@ -79,16 +81,18 @@ export default function CompilerWindow() {
   const install = async (r: Release, replaces?: string) => {
     setConfirm(null); setPicking(false); setPickKind(null);
     setProg({ id: r.id, phase: 'download', done: 0, total: r.size });
-    const res = (await api.packs.install(r.kind, r.version, replaces)) as { ok: boolean; message?: string };
+    const res = (await api.packs.install(r.kind, r.version, replaces)) as { ok: boolean; message?: string; restart?: boolean };
     await refetch();
     if (!res.ok) { if (res.message !== 'cancelled') flash(`couldn't install ${r.id}: ${res.message}`, 8000); return; }
     setProg(null);
-    flash(`${r.id} installed in language_packs`, 4000);
+    flash(res.message ? `${r.id} installed in language_packs · ${res.message}` : `${r.id} installed in language_packs`, res.message ? 8000 : 4000);
     if (r.kind === 'clangd' && (!replaces || info()?.setting !== `pack:${r.id}`)) useEngine(`pack:${r.id}`);
+    else if (res.restart) restartLsp();
   };
   const remove = async (p: Pack) => {
-    const res = (await api.packs.remove(p.id)) as { ok: boolean; message?: string };
+    const res = (await api.packs.remove(p.id)) as { ok: boolean; message?: string; restart?: boolean };
     if (!res.ok) flash(res.message ?? 'not removed');
+    if (res.restart) restartLsp();
     await refetch();
     if (info()?.setting === 'auto') restartLsp();
   };

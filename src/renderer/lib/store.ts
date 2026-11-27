@@ -1,8 +1,8 @@
-import { createSignal, createRoot } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { api, basename, normPath } from './api';
+import { api, basename, normPath, under } from './api';
 import { setPowerPrefs } from './power';
 import { setPalette } from './lines';
 import { SETTINGS as ALL_SETTINGS } from '../../shared/settings-schema';
@@ -16,6 +16,7 @@ export type Settings = Record<string, any>;
 export interface Problem { key: string; line: number; message: string }
 
 export const [settings, setSettingsSig] = createSignal<Settings>({});
+export const previewOn = () => settings()['preview.enabled'] !== false;
 export const [problems, setProblems] = createSignal<Problem[]>([]);
 export const [info, setInfo] = createSignal<{ dataDir: string; fallbackReason: string | null; platform: string; version: string; smoke: string | null; scenario?: string | null; settingsFile: string } | null>(null);
 export const [root, setRoot] = createSignal<string>('');
@@ -50,7 +51,7 @@ export function applySettings(s: Settings, p: Problem[]) {
   r.setProperty('--mono', `'${s['font.family']}', 'ArX F1', ui-monospace, Menlo, Consolas, monospace`);
   r.setProperty('--ui', `'${s['font.ui.family']}', 'Selawik', -apple-system, 'Segoe UI', system-ui, sans-serif`);
   document.body.style.fontVariantLigatures = s['font.ligatures'] ? 'normal' : 'none';
-  (api.win as any).zoom?.(Number(s['ui.scale']) || 1);
+  api.win.zoom(Number(s['ui.scale']) || 1);
   document.documentElement.classList.toggle('hc', !!s['ui.high_contrast']);
   for (const d of COLOR_DEFS) {
     if (!d.css) continue;
@@ -157,6 +158,16 @@ export async function save(path = files.active) {
   savedDoc(path);
 }
 export async function saveAll() { for (const f of files.list) if (f.dirty) await save(f.path); }
+window.addEventListener('blur', () => { if (settings()['editor.autosave'] === 'focus') void saveAll(); });
+
+export function minimalChange(from: string, to: string): { from: number; to: number; insert: string } {
+  const n = Math.min(from.length, to.length);
+  let s = 0;
+  while (s < n && from.charCodeAt(s) === to.charCodeAt(s)) s++;
+  let e = 0;
+  while (e < n - s && from.charCodeAt(from.length - 1 - e) === to.charCodeAt(to.length - 1 - e)) e++;
+  return { from: s, to: from.length - e, insert: to.slice(s, to.length - e) };
+}
 
 export function forgetFile(path: string) {
   const i = files.list.findIndex((x) => x.path === path);
@@ -178,16 +189,16 @@ export function closeFile(path: string) {
 }
 
 export async function onDiskChange(path: string) {
-  const i = files.list.findIndex((f) => f.path === path);
-  if (i < 0) return;
+  if (!files.list.some((f) => f.path === path)) return;
   let text: string;
   try { text = await api.fs.read(path); } catch { return; }
-  if (text === saved.get(path)) return;
+  const i = files.list.findIndex((f) => f.path === path);
+  if (i < 0 || text === saved.get(path)) return;
   if (!files.list[i].dirty) {
     saved.set(path, text);
     const st = states.get(path)!;
-    if (path === files.active && mainView) mainView.dispatch({ changes: { from: 0, to: mainView.state.doc.length, insert: text } });
-    else states.set(path, st.update({ changes: { from: 0, to: st.doc.length, insert: text } }).state);
+    if (path === files.active && mainView) mainView.dispatch({ changes: minimalChange(mainView.state.doc.toString(), text) });
+    else states.set(path, st.update({ changes: minimalChange(st.doc.toString(), text) }).state);
     changeDoc(path, text);
   } else {
     setFiles('list', i, 'diskChanged', true);
@@ -207,13 +218,15 @@ export async function restoreSession() {
   if (!s?.root || !(await api.fs.exists(s.root))) return false;
   await openFolder(s.root);
   const pending = new Map(buffers.map((b) => [b.file, b.text]));
-  for (const p of s.open ?? []) if (await api.fs.exists(p)) await openFile(p, undefined, pending.get(p));
-  const prefix = `${s.root.replace(/[\\/]+$/, '')}/`;
-  const inRoot = (p: string) => p.startsWith(prefix);
-  for (const [p, text] of pending) if (!states.has(p) && inRoot(p) && (await api.fs.exists(p))) await openFile(p, undefined, text);
+  const inRoot = (p: string) => under(s.root!, p);
+  let restored = 0;
+  const restore = async (p: string, text: string | undefined) => {
+    await openFile(p, undefined, text);
+    if (text !== undefined && files.list.some((f) => f.path === p && f.dirty)) restored++;
+  };
+  for (const p of s.open ?? []) if (await api.fs.exists(p)) await restore(p, pending.get(p));
+  for (const [p, text] of pending) if (!states.has(p) && inRoot(p) && (await api.fs.exists(p))) await restore(p, text);
   if (s.active && states.has(s.active)) setFiles('active', s.active);
-  if (pending.size) flash(`restored ${pending.size} unsaved file${pending.size > 1 ? 's' : ''} from the last session`);
+  if (restored) flash(`restored ${restored} unsaved file${restored > 1 ? 's' : ''} from the last session`);
   return true;
 }
-
-export const store = createRoot(() => ({}));

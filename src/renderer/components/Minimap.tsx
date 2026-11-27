@@ -1,15 +1,15 @@
-import { Show, createEffect, onCleanup } from 'solid-js';
+import { Show, createEffect, onCleanup, on } from 'solid-js';
 import { EditorView } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import { highlight } from '../lib/cm';
-import { settings } from '../lib/store';
+import { settings, previewOn } from '../lib/store';
 import { mapGeometry, lineAtY, scrollForBox, expandTabs, ROW, MapInput, MapGeom } from '../lib/minimap';
 
 const REF_LINE = 12, REF_FONT = 10;
 
 export default function Minimap(props: { view: () => EditorView | undefined; tick: () => number }) {
-  const shown = () => settings()['preview.enabled'] === false;
+  const shown = () => !previewOn();
   const colors = new Map<string, { color: string; italic: boolean }>();
   let host: HTMLDivElement | undefined, cv: HTMLCanvasElement | undefined, slider: HTMLDivElement | undefined;
   let frame = 0, geom: MapGeom | null = null, input: MapInput | null = null, ro: ResizeObserver | undefined;
@@ -79,6 +79,7 @@ export default function Minimap(props: { view: () => EditorView | undefined; tic
 
   const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
   createEffect(() => { props.tick(); if (shown()) schedule(); });
+  createEffect(on(settings, () => { colors.clear(); if (shown()) schedule(); }, { defer: true }));
   onCleanup(() => { if (frame) cancelAnimationFrame(frame); ro?.disconnect(); });
 
   const down = (e: PointerEvent) => {

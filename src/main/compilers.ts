@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { readCompileDb } from './compiledb';
 
 export type ReadAs = 'clang' | 'gcc' | 'msvc';
 export interface Compiler {
@@ -95,8 +96,7 @@ export function commandFor(c: Pick<Compiler, 'kind' | 'cxx' | 'cc' | 'include'> 
 const DRIVER = /^(.*-)?(g\+\+|gcc|c\+\+|cc|clang\+\+|clang)(-\d+(\.\d+)*)?(\.exe)?$/i;
 export function projectDrivers(ccDir: string, root: string, env: NodeJS.ProcessEnv = process.env, platform = process.platform): string[] {
   let entries: { arguments?: string[]; command?: string }[] = [];
-  try { entries = JSON.parse(fs.readFileSync(path.join(ccDir, 'compile_commands.json'), 'utf8')); } catch { return []; }
-  if (!Array.isArray(entries)) return [];
+  try { entries = readCompileDb(ccDir); } catch { return []; }
   const sep = platform === 'win32' ? ';' : ':';
   const dirs = (env.PATH ?? env.Path ?? '').split(sep).filter(Boolean).map((d) => path.resolve(d));
   const prefixes = platform === 'win32' ? ['C:\\msys64', 'C:\\mingw64', 'C:\\Program Files', 'C:\\Program Files (x86)'] : ['/usr/', '/opt/', '/Library/Developer/', '/Applications/Xcode'];

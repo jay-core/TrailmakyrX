@@ -5,7 +5,7 @@ const LW = 420, LH = 260;
 
 export default function Magnifier(props: { host: () => HTMLElement | undefined; source: () => { el: HTMLElement; x: number; y: number; w: number; h: number } | null }) {
   const [at, setAt] = createSignal<{ x: number; y: number } | null>(null);
-  let inner: HTMLDivElement | undefined, copyOf: HTMLElement | null = null, mo: MutationObserver | null = null, timer = 0;
+  let inner: HTMLDivElement | undefined, copyOf: HTMLElement | null = null, mo: MutationObserver | null = null, queued = false;
 
   const recopy = () => {
     const src = props.source();
@@ -33,7 +33,7 @@ export default function Magnifier(props: { host: () => HTMLElement | undefined; 
     const src = props.source();
     if (!src || src.el === copyOf && mo) return;
     mo?.disconnect();
-    mo = new MutationObserver(() => { clearTimeout(timer); timer = window.setTimeout(recopy, 90); });
+    mo = new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; recopy(); }); });
     mo.observe(src.el, { subtree: true, childList: true, attributes: true, characterData: true });
     recopy();
   };
@@ -48,7 +48,7 @@ export default function Magnifier(props: { host: () => HTMLElement | undefined; 
     onCleanup(() => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerleave', leave); h.removeEventListener('scroll', scrolled, true); });
   }));
   createEffect(on(magnify, (z) => { if (!z) { setAt(null); mo?.disconnect(); mo = null; copyOf = null; } else place(); }));
-  onCleanup(() => { mo?.disconnect(); clearTimeout(timer); });
+  onCleanup(() => { mo?.disconnect(); });
 
   return (
     <Show when={magnify() && at()}>

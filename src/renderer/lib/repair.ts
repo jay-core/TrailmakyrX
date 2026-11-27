@@ -5,6 +5,7 @@ import { api, fileToUri } from './api';
 import { diagnosticsFor, onDiagnostics } from './lsp';
 import { posToOffset } from './cm';
 import { t } from './i18n';
+import { pushTo } from '../../shared/maps';
 
 export interface Fix { id: number; error: string; at: number; from: number; to: number; insert: string; src: string; why: string; key: string }
 interface Repair { fixes: Fix[]; applied: number | null; deco: DecorationSet }
@@ -93,7 +94,7 @@ const dismissedFor = (view: EditorView) => { const f = view.state.field(fileOf);
 
 function decorate(state: EditorState, fixes: Fix[], appliedAt: number | null): DecorationSet {
   const doc = state.doc, byLine = new Map<number, Fix[]>();
-  for (const f of [...fixes].sort((a, b) => a.at - b.at || a.id - b.id)) { const n = doc.lineAt(f.at).number; byLine.set(n, [...(byLine.get(n) ?? []), f]); }
+  for (const f of [...fixes].sort((a, b) => a.at - b.at || a.id - b.id)) { const n = doc.lineAt(f.at).number; pushTo(byLine, n, f); }
   const marks: { at: number; d: Decoration }[] = [];
   if (appliedAt != null && appliedAt <= doc.length) marks.push({ at: doc.lineAt(appliedAt).to, d: Decoration.widget({ widget: new AppliedWidget(), side: 2 }) });
   for (const [n, fs] of byLine) {
@@ -133,6 +134,16 @@ const repairField = StateField.define<Repair>({
   provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
 });
 
+const errorSignature = (file: string) => JSON.stringify(diagnosticsFor(file).filter((d) => (d.severity ?? 1) === 1).map((d) => [d.range.start.line, d.range.start.character, d.message]));
+const checked = new Map<string, { key: string; r: Awaited<ReturnType<typeof api.repair.check>> }>();
+export async function checkFixes(file: string, text: string, errors: string): Promise<Awaited<ReturnType<typeof api.repair.check>>> {
+  const key = `${errors}\u0000${text}`, hit = checked.get(file);
+  if (hit && hit.key === key) return hit.r;
+  const r = await api.repair.check(file, fileToUri(file), text);
+  if (r.ok) checked.set(file, { key, r });
+  return r;
+}
+
 const checker = (file: string) => ViewPlugin.fromClass(class {
   timer = 0;
   sent = '';
@@ -157,7 +168,7 @@ const checker = (file: string) => ViewPlugin.fromClass(class {
     setRepairNote({ file, text: t('checking fixes…') });
     let r: Awaited<ReturnType<typeof api.repair.check>>;
     let why = '';
-    try { r = await api.repair.check(file, fileToUri(file), text); } catch (e) { r = { ok: false }; why = String(e); }
+    try { r = await checkFixes(file, text, errorSignature(file)); } catch (e) { r = { ok: false }; why = String(e); }
     if (this.dead || this.sent !== text) return;
     if (!r.ok || view.state.doc.toString() !== text) { this.sent = ''; if (repairNote().file === file) setRepairNote({ file, text: !r.ok ? `${t('fixes could not be checked')}${why ? ` · ${why}` : ''}` : '' }); return; }
     const doc = view.state.doc, gone = dismissed.get(file) ?? new Set<string>();

@@ -1,10 +1,11 @@
 import { For, Show, createSignal, createResource, createMemo } from 'solid-js';
-import { matchesIn, SKIPPED_NOTE } from '../../shared/search';
+import { matcher, matchesIn, SKIPPED_NOTE } from '../../shared/search';
 import { openSearch } from '../lib/search';
 import { api, DirEntry, basename } from '../lib/api';
 import { root, files, openFile, openFolder, flash } from '../lib/store';
 import { setPalette } from '../lib/actions';
 import { t } from '../lib/i18n';
+import { pushTo } from '../../shared/maps';
 
 const [expanded, setExpanded] = createSignal<Set<string>>(new Set());
 const [here, setHere] = createSignal('');
@@ -64,12 +65,13 @@ function Found() {
   const [sel, setSel] = createSignal(0);
   const matched = createMemo(() => {
     const q = filter().trim();
-    return (all() ?? []).filter((f) => matchesIn(relTo(f), q, 1).length);
+    const re = matcher(q);
+    return (all() ?? []).filter((f) => matchesIn(relTo(f), re, 1).length);
   });
   const hits = createMemo(() => matched().slice(0, 500));
   const groups = createMemo(() => {
     const g = new Map<string, string[]>();
-    for (const f of hits()) { const d = relTo(dirOf(f)); g.set(d, [...(g.get(d) ?? []), f]); }
+    for (const f of hits()) { const d = relTo(dirOf(f)); pushTo(g, d, f); }
     return [...g];
   });
   const flat = createMemo(() => groups().flatMap(([, fs]) => fs));

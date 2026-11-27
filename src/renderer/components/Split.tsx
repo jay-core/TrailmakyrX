@@ -1,4 +1,5 @@
-export default function Split(props: { onDrag: (dx: number) => void; onEnd?: () => void }) {
+import type { JSX } from 'solid-js';
+export default function Split(props: { onDrag: (dx: number) => void; onEnd?: () => void; class?: string; style?: JSX.CSSProperties }) {
   let el!: HTMLDivElement;
   const down = (e: PointerEvent) => {
     e.preventDefault();
@@ -13,5 +14,5 @@ export default function Split(props: { onDrag: (dx: number) => void; onEnd?: () 
     };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
-  return <div ref={el} class="split" style={{ 'touch-action': 'none' }} onPointerDown={down} role="separator" aria-orientation="vertical" />;
+  return <div ref={el} class={props.class ?? 'split'} style={{ 'touch-action': 'none', ...props.style }} onPointerDown={down} role="separator" aria-orientation="vertical" />;
 }

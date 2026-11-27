@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { listFiles } from './files';
+import { listFilesAsync } from './files';
 import { hitsIn, Hit } from '../shared/search';
 
 const MAX_BYTES = 4 * 1024 * 1024, MAX_HITS = 20000;
@@ -7,9 +7,9 @@ let current = 0;
 
 export interface SearchDone { id: number; files: number; matches: number; searched: number; capped: boolean; ms: number; big: number; hitsCapped: boolean; filesCapped: boolean }
 
-export async function searchFolder(root: string, q: string, id: number, send: (hits: Hit[]) => void): Promise<SearchDone> {
+export async function searchFolder(root: string, q: string, id: number, send: (hits: Hit[]) => void, list: (root: string) => Promise<string[]> = listFilesAsync): Promise<SearchDone> {
   current = id;
-  const t0 = Date.now(), all = listFiles(root);
+  const t0 = Date.now(), all = await list(root);
   let matches = 0, files = 0, searched = 0, big = 0, i = 0, batch: Hit[] = [], last = Date.now();
   const flush = () => { if (batch.length) { send(batch); batch = []; } last = Date.now(); };
   const one = async (f: string) => {

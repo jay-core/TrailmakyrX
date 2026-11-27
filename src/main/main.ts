@@ -3,19 +3,26 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveDataDir, ensureLayout } from './datadir';
-import { loadSettings, setSetting } from './settings';
-import { defaultFileText, Settings, SettingProblem } from '../shared/settings-schema';
-import { atomicWrite, listDir, listSources, listSourcesAsync, listFiles, saveBuffer, dropBuffer, loadBuffers, slashPath } from './files';
+import { SettingsFile } from './settings';
+import { defaultFileText } from '../shared/settings-schema';
+import { atomicWrite, listDir, FolderLists, statAll, saveBuffer, dropBuffer, loadBuffers, slashPath } from './files';
+import { lockNavigation, loadPage } from './windows';
+import { gitOut, exportCommit, movedDb } from './changes';
+import { watchTree, type TreeWatch } from './watch';
+import { swapPack, dropPack, type PackHost } from './packjobs';
+import { WATCH_IGNORE as IGNORE, WATCH_SKIP as UNWATCHED } from '../shared/skips';
 import { searchFolder, cancelSearch } from './search';
-import { LspClient, findClangd, inbuiltClangd, systemClangd, headerCommand, writeSettingDb, otherCompileDbs, readCompileDb, findCompileCommands, dbNote, type CompileEntry } from './lsp';
+import { LspClient, findClangd, inbuiltClangd, systemClangd, headerCommand, writeSettingDb, otherCompileDbs, findCompileCommands } from './lsp';
+import { readCompileDb, type CompileEntry } from './compiledb';
 import { buildTargets } from './targets';
-import { resolvePacksDir, listPacks, unreadablePacks, installRelease, removePack, packExe, PackKind, PackManifest, Release } from './packs';
+import { resolvePacksDir, listPacks, readPacks, installRelease, removePack, packExe, PackKind, PackManifest, Release } from './packs';
 import { releasesFor, stepsFor, KIND_INFO, serverFor, Lang } from './langpacks';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { findGcc, findMsvc, projectDrivers, describe as describeCompiler, silentCompilers, Compiler, ReadAs } from './compilers';
 import { openTerminal } from './terminal';
 import { candidatesFor, verdict, reason as repairReason, cleanMessage, lineStarts, applyEdit, RDiag, Lang as RLang } from '../shared/repair';
+import { isCommitId, type SettingJob, type ChangeJob, type JobStart } from '../shared/ipc';
 
 const appRoot = path.resolve(__dirname, '..', '..');
 const data = resolveDataDir({
@@ -55,10 +62,9 @@ const TOOLS = !app.isPackaged ? path.join(appRoot, 'tools')
 const PACKS = resolvePacksDir(app.isPackaged ? path.dirname(data.dir) : appRoot, data.dir);
 if (!fs.existsSync(SETTINGS_FILE)) atomicWrite(SETTINGS_FILE, defaultFileText());
 
-let settings!: Settings;
-let problems: SettingProblem[];
-const reloadSettings = () => ({ settings, problems } = loadSettings(fs.readFileSync(SETTINGS_FILE, 'utf8')));
-reloadSettings();
+const settingsFile = new SettingsFile(SETTINGS_FILE);
+let { settings, problems } = settingsFile;
+const reloadSettings = (): boolean => { const changed = settingsFile.reload(); ({ settings, problems } = settingsFile); return changed; };
 
 const log = (line: string) => {
   try { fs.appendFileSync(path.join(data.dir, 'logs', 'skycodex.log'), `${new Date().toISOString()} ${line.trimEnd()}\n`); } catch {  }
@@ -78,11 +84,11 @@ function createWindow() {
     title: 'SkyCodeX',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: !smoke },
   });
-  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame) e.preventDefault(); });
+  lockNavigation(win.webContents);
   const allowed = new Set(['local-fonts', 'clipboard-sanitized-write']);
   win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(wc === win?.webContents && allowed.has(perm)));
   win.webContents.session.setPermissionCheckHandler((wc, perm) => wc === win?.webContents && allowed.has(perm));
-  win.loadFile(path.join(appRoot, 'dist', 'renderer', 'index.html'));
+  loadPage(win, path.join(appRoot, 'dist', 'renderer', 'index.html'), undefined, log);
   win.once('ready-to-show', () => win!.show());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.on('maximize', () => send('win:maximized', true));
@@ -95,19 +101,22 @@ fs.watch(path.dirname(SETTINGS_FILE), (_e, name) => {
   if (name !== 'settings.toml') return;
   clearTimeout(watchTimer);
   watchTimer = setTimeout(() => {
-    try { reloadSettings(); send('settings:changed', { settings, problems }); } catch (e) { log(`settings reload: ${e}`); }
+    try { if (reloadSettings()) send('settings:changed', { settings, problems }); } catch (e) { log(`settings reload: ${e}`); }
   }, 120);
 }).on('error', (e) => log(`settings watch: ${e}`));
 ipcMain.handle('settings:get', () => ({ settings, problems, path: SETTINGS_FILE }));
 function writeSetting(key: string, value: unknown) {
-  atomicWrite(SETTINGS_FILE, setSetting(fs.readFileSync(SETTINGS_FILE, 'utf8'), key, value));
-  reloadSettings();
+  settingsFile.set(key, value);
+  ({ settings, problems } = settingsFile);
 }
-ipcMain.handle('settings:set', (_e, key: string, value: unknown) => {
-  writeSetting(key, value);
-  send('settings:changed', { settings, problems });
-  return { settings, problems };
-});
+function writeSettings(pairs: [string, unknown][]) {
+  let shown = problems;
+  try { settingsFile.setMany(pairs); ({ settings, problems } = settingsFile); shown = problems; } catch (e) { shown = [...problems, { key: pairs[0]?.[0] ?? '', line: 0, message: (e as Error).message }]; }
+  send('settings:changed', { settings, problems: shown });
+  return { settings, problems: shown };
+}
+ipcMain.handle('settings:set', (_e, key: string, value: unknown) => writeSettings([[key, value]]));
+ipcMain.handle('settings:setMany', (_e, pairs: [string, unknown][]) => writeSettings(pairs));
 
 ipcMain.handle('app:info', () => ({
   dataDir: data.dir, fallbackReason: data.reason ?? null, platform: process.platform,
@@ -128,10 +137,11 @@ ipcMain.handle('fs:saveDialog', async (_e, defaultPath: string) => {
   return r.canceled ? null : slashPath(r.filePath);
 });
 ipcMain.handle('fs:list', (_e, dir: string) => listDir(dir));
-ipcMain.handle('fs:sources', (_e, root: string) => listSources(root));
-ipcMain.handle('fs:files', (_e, root: string) => listFiles(root));
+const folderLists = new FolderLists();
+ipcMain.handle('fs:sources', (_e, root: string) => folderLists.get(root, 'sources'));
+ipcMain.handle('fs:files', (_e, root: string) => folderLists.get(root, 'files'));
 ipcMain.handle('fs:writeBase64', (_e, file: string, b64: string) => atomicWrite(file, Buffer.from(b64, 'base64')));
-ipcMain.handle('search:run', (_e, root: string, q: string, id: number) => searchFolder(root, q, id, (hits) => send('search:hits', id, hits)));
+ipcMain.handle('search:run', (_e, root: string, q: string, id: number) => searchFolder(root, q, id, (hits) => send('search:hits', id, hits), (r) => folderLists.get(r, 'files')));
 ipcMain.handle('search:cancel', () => cancelSearch());
 ipcMain.handle('fs:targets', (_e, root: string) => buildTargets(root));
 ipcMain.handle('fs:read', (_e, file: string) => fs.readFileSync(file, 'utf8'));
@@ -141,23 +151,27 @@ ipcMain.handle('shell:terminal', (_e, dir: string) => openTerminal(dir));
 ipcMain.handle('fs:write', (_e, file: string, text: string) => { atomicWrite(file, text); dropBuffer(BUFFERS, file); return fs.statSync(file).mtimeMs; });
 ipcMain.handle('fs:mtime', (_e, file: string) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } });
 
-let watcher: fs.FSWatcher | null = null, watchTimerBatch: NodeJS.Timeout | undefined;
+let watcher: TreeWatch | null = null, watchTimerBatch: NodeJS.Timeout | undefined;
 ipcMain.handle('fs:watch', (_e, root: string) => {
   watcher?.close();
   watcher = null;
   clearTimeout(watchTimerBatch);
-  try {
-    const IGNORE = /(^|[\\/])(\.git|node_modules|\.cache|CMakeFiles|build|out|cmake-build-[^\\/]*)([\\/]|$)|\.(o|obj|d|su|tmp)$|\.skycodex-/;
-    let batch = new Set<string>();
-    const w = fs.watch(root, { recursive: true }, (_ev, name) => {
-      if (!name || IGNORE.test(name)) return;
-      batch.add(slashPath(path.join(root, name)));
-      clearTimeout(watchTimerBatch);
-      watchTimerBatch = setTimeout(() => { const b = [...batch]; batch = new Set(); send('fs:changedBatch', b); }, 150);
-    });
-    w.on('error', (e) => { log(`watch: ${e}`); try { w.close(); } catch {  } if (watcher === w) watcher = null; });
-    watcher = w;
-  } catch (e) { log(`watch: ${e}`); }
+  folderLists.watching(root);
+  let batch = new Set<string>();
+  const w: TreeWatch = watchTree(root, UNWATCHED, (name) => {
+    folderLists.changed();
+    if (IGNORE.test(name)) return;
+    batch.add(slashPath(path.join(root, name)));
+    clearTimeout(watchTimerBatch);
+    watchTimerBatch = setTimeout(() => { const b = [...batch]; batch = new Set(); send('fs:changedBatch', b); }, 150);
+  }, (e) => {
+    log(`watch: ${e}`);
+    if (watcher !== w) return;
+    watcher = null;
+    folderLists.stopped();
+    send('fs:watchStopped', String((e as Error).message ?? e));
+  });
+  watcher = w;
 });
 
 ipcMain.handle('buffers:save', (_e, file: string, text: string) => saveBuffer(BUFFERS, file, text));
@@ -178,7 +192,7 @@ const lsp = new LspClient((method, params) => send('lsp:notify', method, params)
 lsp.onApplyEdit = (edit) => send('lsp:notify', '$/applyEdit', edit);
 let lspRoot = '', lspClangd = '';
 
-interface WorkerJob { id: string; root: string; entry?: string; entryRel?: string; entryName?: string; flags: string[]; folder?: string; label: string; ccDir: string; texts?: boolean }
+interface WorkerJob extends SettingJob { id: string; ccDir: string }
 type WorkerResult = { ok: boolean; message?: string; run?: unknown; errors?: unknown[]; texts?: Record<string, string[]> };
 let settingWin: BrowserWindow | null = null, settingJob: WorkerJob | null = null, workerDone: ((r: WorkerResult) => void) | null = null;
 const lspSetting = new LspClient((m, p) => { if (settingWin && !settingWin.isDestroyed()) settingWin.webContents.send('lsp:notify', m, p); }, (line) => log(`clangd (setting): ${line}`));
@@ -196,7 +210,7 @@ function runWorker(job: WorkerJob): Promise<WorkerResult> {
   settingJob = job;
   const p = new Promise<WorkerResult>((res) => { workerDone = res; });
   settingWin = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
-  settingWin.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame) e.preventDefault(); });
+  lockNavigation(settingWin.webContents);
   const fail = (message: string) => {
     if (settingJob !== job) return;
     const done = workerDone;
@@ -207,11 +221,11 @@ function runWorker(job: WorkerJob): Promise<WorkerResult> {
   };
   settingWin.webContents.on('render-process-gone', (_e, d) => fail(`the window reading the code stopped (${d.reason})`));
   settingWin.webContents.on('did-fail-load', (_e, _code, desc, _url, main) => { if (main) fail(`the window reading the code could not load (${desc})`); });
-  settingWin.loadFile(path.join(appRoot, 'dist', 'renderer', 'index.html'), { hash: 'setting' });
+  loadPage(settingWin, path.join(appRoot, 'dist', 'renderer', 'index.html'), { hash: 'setting' }, (line) => { log(line); fail('the window reading the code could not load'); });
   return p;
 }
 ipcMain.handle('setting:options', (_e, root: string) => ({ folders: root === lspRoot ? otherCompileDbs(root, lsp.ccDir) : [], commands: !!lsp.ccDir }));
-ipcMain.handle('setting:start', (_e, j: Omit<WorkerJob, 'id' | 'ccDir'>) => {
+ipcMain.handle('setting:start', (_e, j: SettingJob): JobStart<string> => {
   if (j.root !== lspRoot || !lspClangd) return { ok: false, message: 'clangd is not reading this folder yet' };
   if (!j.folder && !lsp.ccDir) return { ok: false, message: 'no build commands to change' };
   const id = sha1(`${j.root}\n${j.folder ?? ''}\n${j.flags.join('\u0001')}`).slice(0, 12);
@@ -230,7 +244,6 @@ ipcMain.handle('setting:done', (e, result: WorkerResult) => {
 });
 ipcMain.handle('setting:stop', () => stopSetting());
 
-const gitOut = (root: string, args: string[]) => new Promise<string>((res, rej) => execFile('git', ['-C', root, ...args], { maxBuffer: 64 << 20 }, (err, out) => (err ? rej(err) : res(String(out)))));
 ipcMain.handle('change:history', async (_e, root: string) => {
   try {
     const out = await gitOut(root, ['log', '-n', '200', '--format=%H%x1f%h%x1f%s%x1f%cr']);
@@ -241,76 +254,34 @@ ipcMain.handle('change:history', async (_e, root: string) => {
   }
 });
 const CHANGES = path.join(STATE, 'changes');
-const isCommitId = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{7,40}$/i.test(s);
-async function exportCommit(root: string, sha: string): Promise<string> {
-  const top = (await gitOut(root, ['rev-parse', '--show-toplevel'])).trim();
-  const rel = path.relative(fs.realpathSync(top), fs.realpathSync(root));
-  const dir = path.join(CHANGES, sha.slice(0, 12)), tree = path.join(dir, 'tree');
-  if (!fs.existsSync(path.join(dir, 'done'))) {
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(tree, { recursive: true });
-    await new Promise<void>((res, rej) => {
-      const g = spawn('git', ['-C', top, 'archive', '--format=tar', sha, ...(rel ? ['--', rel] : [])]);
-      const t = spawn('tar', ['-x', '-C', tree]);
-      g.stdout.pipe(t.stdin);
-      let err = '';
-      g.stderr.on('data', (d) => { err += d; });
-      t.stderr.on('data', (d) => { err += d; });
-      g.on('error', rej); t.on('error', rej);
-      t.stdin.on('error', () => {  });
-      let gc: number | null | undefined, tc: number | null | undefined;
-      const end = () => {
-        if (gc === undefined || tc === undefined) return;
-        if (gc === 0 && tc === 0) res(); else rej(new Error(err.trim().split('\n')[0] || `git archive exited ${gc}, tar exited ${tc}`));
-      };
-      g.on('close', (code) => { gc = code; end(); });
-      t.on('close', (code) => { tc = code; end(); });
-    });
-    fs.writeFileSync(path.join(dir, 'done'), sha);
-  }
-  const now = new Date();
-  fs.utimesSync(dir, now, now);
-  const all = fs.readdirSync(CHANGES).map((n) => ({ n, t: fs.statSync(path.join(CHANGES, n)).mtimeMs })).sort((a, b) => b.t - a.t);
-  for (const o of all.slice(4)) fs.rmSync(path.join(CHANGES, o.n), { recursive: true, force: true });
-  return path.join(tree, rel);
-}
-function movedDb(inUse: string, root: string, there: string, dir: string): string {
-  const at = new RegExp(`${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\\\/"'\\s]|$)`, 'g');
-  const mv = (s: unknown) => (typeof s === 'string' ? s.replace(at, () => there) : s);
-  const db = (readCompileDb(inUse) as unknown as Record<string, unknown>[])
-    .map((e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Array.isArray(v) ? v.map(mv) : mv(v)])));
-  fs.mkdirSync(dir, { recursive: true });
-  atomicWrite(path.join(dir, 'compile_commands.json'), JSON.stringify(db, null, 1));
-  return dir;
-}
 async function versionRun(root: string, rev: string, entry: { rel: string; name: string }, label: string): Promise<WorkerResult & { root?: string }> {
-  const there = await exportCommit(root, rev);
-  const ccDir = movedDb(lsp.ccDir!, root, there, path.join(CHANGES, rev.slice(0, 12), 'db'));
+  const { dir, tree: there } = await exportCommit(CHANGES, root, rev);
+  const ccDir = movedDb(lsp.ccDir!, root, there, path.join(dir, 'db'));
   const r = await runWorker({ id: rev, root: there, entryRel: entry.rel, entryName: entry.name, flags: [], label, ccDir, texts: true });
   return { ...r, root: there };
 }
-ipcMain.handle('change:start', async (_e, j: { root: string; entryRel: string; entryName: string; older: string; newer: string; olderLabel: string; newerLabel: string }) => {
+let changeJob = 0;
+ipcMain.handle('change:start', async (_e, j: ChangeJob): Promise<JobStart<number>> => {
   if (j.root !== lspRoot || !lspClangd || !lsp.ccDir) return { ok: false, message: 'clangd is not reading this folder yet' };
   if (!isCommitId(j.older) || (j.newer !== 'work' && !isCommitId(j.newer))) return { ok: false, message: 'that is not a commit id' };
+  const id = ++changeJob;
   void (async () => {
     try {
       const older = await versionRun(j.root, j.older, { rel: j.entryRel, name: j.entryName }, j.olderLabel);
-      if (!older.ok) { if (older.message !== 'stopped') send('change:done', { ok: false, message: `${j.olderLabel}: ${older.message}` }); return; }
+      if (!older.ok) { if (older.message !== 'stopped') send('change:done', { id, ok: false, message: `${j.olderLabel}: ${older.message}` }); return; }
       const newer = j.newer === 'work' ? null : await versionRun(j.root, j.newer, { rel: j.entryRel, name: j.entryName }, j.newerLabel);
-      if (newer && !newer.ok) { if (newer.message !== 'stopped') send('change:done', { ok: false, message: `${j.newerLabel}: ${newer.message}` }); return; }
-      send('change:done', { ok: true, older, newer });
-    } catch (e) { send('change:done', { ok: false, message: String((e as Error).message ?? e).split('\n')[0] }); }
+      if (newer && !newer.ok) { if (newer.message !== 'stopped') send('change:done', { id, ok: false, message: `${j.newerLabel}: ${newer.message}` }); return; }
+      send('change:done', { id, ok: true, older, newer });
+    } catch (e) { send('change:done', { id, ok: false, message: String((e as Error).message ?? e).split('\n')[0] }); }
   })();
-  return { ok: true };
+  return { ok: true, id };
 });
 
 ipcMain.handle('lsp:start', async (e, root: string) => {
   if (fromWorker(e)) {
     const j = settingJob!, c = readingAs();
     try {
-      await lspSetting.start(lspClangd, root, settings['clangd.args'] as string[], STATE, c.compiler,
-        c.compiler?.kind === 'msvc' && c.compiler.include?.length ? { INCLUDE: c.compiler.include.join(';') } : undefined,
-        (cc) => projectDrivers(cc, root), j.ccDir);
+      await lspSetting.start(lspClangd, root, settings['clangd.args'] as string[], { stateDir: STATE, compiler: c.compiler, env: compilerEnv(c.compiler), drivers: (cc) => projectDrivers(cc, root), ccDir: j.ccDir });
       return { ok: true, clangd: lspClangd, capabilities: lspSetting.capabilities };
     } catch (err) { return { ok: false, message: String(err) }; }
   }
@@ -322,9 +293,7 @@ ipcMain.handle('lsp:start', async (e, root: string) => {
   if (!clangd) return { ok: false, message: 'clangd not found. Install it (Xcode Command Line Tools, LLVM, or your package manager) or set clangd.path in settings.toml.' };
   try {
     const c = readingAs();
-    await lsp.start(clangd, root, settings['clangd.args'] as string[], STATE, c.compiler,
-      c.compiler?.kind === 'msvc' && c.compiler.include?.length ? { INCLUDE: c.compiler.include.join(';') } : undefined,
-      (cc) => projectDrivers(cc, root));
+    await lsp.start(clangd, root, settings['clangd.args'] as string[], { stateDir: STATE, compiler: c.compiler, env: compilerEnv(c.compiler), drivers: (cc) => projectDrivers(cc, root) });
     lspClangd = clangd;
     return { ok: true, clangd, capabilities: lsp.capabilities };
   } catch (e) { return { ok: false, message: String(e) }; }
@@ -399,9 +368,7 @@ async function repairCheck(file: string, uri: string, text: string, gen: number,
   if (!lspCheck.running || checkRoot !== lspRoot || checkCc !== lsp.ccDir) {
     stopCheck();
     const c = readingAs();
-    await lspCheck.start(lspClangd, lspRoot, settings['clangd.args'] as string[], undefined, c.compiler,
-      c.compiler?.kind === 'msvc' && c.compiler.include?.length ? { INCLUDE: c.compiler.include.join(';') } : undefined,
-      (cc) => (lsp.ccSeen ? projectDrivers(cc, lspRoot) : []), lsp.ccDir ?? undefined, true);
+    await lspCheck.start(lspClangd, lspRoot, settings['clangd.args'] as string[], { compiler: c.compiler, env: compilerEnv(c.compiler), drivers: (cc) => projectDrivers(cc, lspRoot), ccDir: lsp.ccDir ?? undefined, ownDb: lsp.ownDb, check: true });
     checkRoot = lspRoot; checkCc = lsp.ccDir;
   }
   const t0 = Date.now(), lang: RLang = /\.c$/i.test(file) ? 'c' : 'cpp';
@@ -444,9 +411,8 @@ ipcMain.handle('flow:fingerprint', async (_e, root: string) => {
   if (!root || root !== lspRoot || !lspClangd) return '';
   const h = createHash('sha1').update(`${app.getVersion()}\n${lspClangd}\n${await clangdVersion(lspClangd)}\n${lsp.ccDir ?? ''}\n`);
   if (lsp.ccDir) { try { h.update(fs.readFileSync(path.join(lsp.ccDir, 'compile_commands.json'))); } catch { return ''; } }
-  for (const f of await listSourcesAsync(root)) {
-    try { const st = await fs.promises.stat(f); h.update(`${f}\t${st.size}\t${st.mtimeMs}\n`); } catch { h.update(`${f}\t-\n`); }
-  }
+  const files = await folderLists.get(root, 'sources'), stats = await statAll(files);
+  files.forEach((f, i) => { const st = stats[i]; h.update(st ? `${f}\t${st.size}\t${st.mtimeMs}\n` : `${f}\t-\n`); });
   return h.digest('hex');
 });
 ipcMain.handle('flow:kept', (_e, root: string, key: string) => { try { return fs.readFileSync(keptFile(root, key), 'utf8'); } catch { return null; } });
@@ -520,6 +486,7 @@ function readingAs(): { want: ReadAs; compiler: Compiler | null; note: string } 
   const tc = activeToolchain(), cxx = tc ? packExe(PACKS.dir, tc, 'clang++') : null;
   return { want: 'clang', compiler: cxx ? { kind: 'clang', cxx, cc: cxx.replace(/clang\+\+(\.exe)?$/i, 'clang$1'), version: tc!.version } : null, note: '' };
 }
+const compilerEnv = (c: Compiler | null) => (c?.kind === 'msvc' && c.include?.length ? { INCLUDE: c.include.join(';') } : undefined);
 let sdk: string | null | undefined;
 function sdkPath(): string | null {
   if (sdk !== undefined) return sdk;
@@ -553,7 +520,8 @@ ipcMain.handle('compiler:info', async () => {
   found.clear();
   const setting = String(settings['clangd.path'] ?? 'auto');
   const active = findClangd(setting, TOOLS, PACKS.dir), inb = inbuiltClangd(TOOLS), sys = systemClangd();
-  const packs = listPacks(PACKS.dir).map((m) => ({ ...m, clangd: packExe(PACKS.dir, m, 'clangd'), clang: packExe(PACKS.dir, m, 'clang') }));
+  const { packs: listed, unreadable: unreadablePacks } = readPacks(PACKS.dir);
+  const packs = listed.map((m) => ({ ...m, clangd: packExe(PACKS.dir, m, 'clangd'), clang: packExe(PACKS.dir, m, 'clang') }));
   return {
     setting, active, activeVersion: await clangdVersion(active),
     inbuilt: inb ? { path: inb, version: await clangdVersion(inb) } : null,
@@ -564,7 +532,7 @@ ipcMain.handle('compiler:info', async () => {
     readAs: (() => {
       const r = readingAs(), given = String(settings['compiler.path'] ?? '');
       const gcc = detect('gcc', r.want === 'gcc' ? given : ''), msvc = detect('msvc', r.want === 'msvc' ? given : '');
-      return { want: r.want, now: describeCompiler(r.compiler), note: r.note, dbNote, silent: [...silentCompilers], gcc: gcc && { path: gcc.cxx, version: gcc.version }, msvc: msvc && { path: msvc.cxx, version: msvc.version } };
+      return { want: r.want, now: describeCompiler(r.compiler), note: r.note, dbNote: lsp.dbNote, silent: [...silentCompilers], gcc: gcc && { path: gcc.cxx, version: gcc.version }, msvc: msvc && { path: msvc.cxx, version: msvc.version } };
     })(),
   };
 });
@@ -586,14 +554,7 @@ async function runInstall(r: Release, replaces?: string) {
   installing = { ctrl, rel: r };
   try {
     const m = await installRelease(r, PACKS.dir, (p) => send('packs:progress', { id: r.id, ...p }), ctrl.signal, stepsFor(r.kind));
-    for (const c of langServers.values()) c.stop();
-    if (replaces && replaces !== m.id) {
-      try { removePack(PACKS.dir, replaces); } catch {  }
-      if (settings['clangd.path'] === `pack:${replaces}`) writeSetting('clangd.path', `pack:${m.id}`);
-      if (settings['compiler.toolchain'] === replaces) writeSetting('compiler.toolchain', m.id);
-      send('settings:changed', { settings, problems });
-    }
-    return { ok: true, pack: m };
+    return { ...swapPack(packHost, replaces, m.id), pack: m };
   } catch (e) {
     const cancelled = ctrl.signal.aborted;
     send('packs:progress', { id: r.id, phase: cancelled ? 'cancelled' : 'failed', done: 0, total: 0, note: (e as Error).message });
@@ -601,13 +562,19 @@ async function runInstall(r: Release, replaces?: string) {
   } finally { installing = null; }
 }
 ipcMain.handle('packs:cancel', () => installing?.ctrl.abort());
+const packHost: PackHost = {
+  remove: (id) => removePack(PACKS.dir, id),
+  clangdSetting: () => String(settings['clangd.path'] ?? ''),
+  toolchainSetting: () => String(settings['compiler.toolchain'] ?? ''),
+  setSetting: (key, value) => writeSetting(key, value),
+  settingsChanged: () => send('settings:changed', { settings, problems }),
+  stopLangServers: () => { for (const c of langServers.values()) c.stop(); },
+  stopClangd: () => { stopSetting(); stopCheck(); lsp.stop(); },
+};
 ipcMain.handle('packs:remove', (_e, id: string) => {
   if (installing?.rel.id === id) return { ok: false, message: 'it is installing right now' };
-  try { removePack(PACKS.dir, id); } catch (e) { return { ok: false, message: (e as Error).message }; }
-  if (settings['clangd.path'] === `pack:${id}`) writeSetting('clangd.path', 'auto');
-  if (settings['compiler.toolchain'] === id) writeSetting('compiler.toolchain', 'auto');
-  send('settings:changed', { settings, problems });
-  return { ok: true };
+  const kind = listPacks(PACKS.dir).find((m) => m.id === id)?.kind;
+  return dropPack(packHost, id, !!kind && kind !== 'clangd' && kind !== 'toolchain');
 });
 ipcMain.handle('packs:show', () => shell.openPath(PACKS.dir));
 

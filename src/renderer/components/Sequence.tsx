@@ -9,7 +9,7 @@ import { routesBetween, RouteInfo } from '../../shared/flowboxes';
 import type { RunFrame, Exit } from '../../shared/flowrun';
 import { settings, root } from '../lib/store';
 import { api, basename } from '../lib/api';
-import { lines, textTick, cannotRead } from '../lib/seqtext';
+import { lines, textTick, cannotRead, whenRead } from '../lib/seqtext';
 import { metroRow, MetroRow } from '../../shared/metrofacts';
 import { hlLine } from '../lib/hlcode';
 import StepPreview, { openStep, StepSplit, junctionPick, setJunctionPick, junctionNav } from './StepPreview';
@@ -21,13 +21,17 @@ import CompareChip from './CompareChip';
 import { junctionsOf, junctionWords, Junction } from '../../shared/junctions';
 import { hwheel } from '../lib/hwheel';
 import { styleOf, textWidthIn, fontWidth } from '../lib/measure';
-import { load, keep, runKey, notesByItem, changedItems, setNote } from '../lib/runmarks';
+import { runKey, notesByItem, changedItems, setNote } from '../lib/runmarks';
+import { readJson as load, keepJson as keep } from '../lib/persist';
+import { pushTo } from '../../shared/maps';
+import { focusOnMount } from '../lib/motion';
+import { FILE_COLORS } from '../lib/filecolors';
+import { cssVar } from '../lib/css';
 
 type CodeBlockJ = { owner: number; lines: { n: number; depth: number; text: string; jn?: Junction }[] };
 
 const ROW = 23, SLOT = 15, TOP = 50, SPINE = 16;
 const plain = (h: string) => h.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-const METRO = ['#a3a8a0', '#8fa98a', '#c9b27a', '#6fa0a0', '#a8929e', '#c08a74', '#7a90c4', '#b07fa4', '#9aa86f', '#6f8fb8'];
 const HINT = 'asdfjklghqwertyuiop';
 
 const KEYS: [string, string][] = [
@@ -68,12 +72,21 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   const store = runKey;
   const [read, setRead] = createSignal<Set<string>>(new Set());
   createEffect(on([seq, root], () => setRead(new Set(load<string[]>(store('read'), [])))));
+  let readQueued: { key: string; set: Set<string> } | null = null;
+  const flushRead = () => { const q = readQueued; readQueued = null; if (q) keep(q.key, [...q.set]); };
+  const keepRead = (key: string, set: Set<string>) => {
+    if (readQueued && readQueued.key !== key) flushRead();
+    const first = !readQueued;
+    readQueued = { key, set };
+    if (first) requestAnimationFrame(flushRead);
+  };
+  onCleanup(flushRead);
   createEffect(on(() => cur()?.at, (a) => {
     const s = S();
     if (!s || a == null || a >= s.items.length) return;
     const k = s.run.rows[s.items[a]].key;
     if (!k || read().has(k)) return;
-    const r = new Set(read()); r.add(k); setRead(r); keep(store('read'), [...r]);
+    const r = new Set(read()); r.add(k); setRead(r); keepRead(store('read'), r);
   }));
   const readCount = createMemo(() => { const s = S(); if (!s) return null; const steps = s.run.rows.filter((r) => r.kind === 'step'); return { n: steps.filter((r) => read().has(r.key)).length, of: steps.length }; });
 
@@ -191,7 +204,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
       const it = s.itemOf[g.after], owner = s.itemOf[g.owner];
       if (it == null || it < 0 || owner == null || owner < 0) continue;
       const b = { owner, lines: [{ n: -1, depth: 0, text: `<span class="gh${g.kind === 'removed' ? ' gone' : ''}">${esc(g.names.map((n) => n.replace(/^.*::(?=[^:]+$)/, '')).join(' · '))}</span><span class="ghw">${esc(g.why)}</span>` }] };
-      m.set(it, [...(m.get(it) ?? []), b]);
+      pushTo(m, it, b);
     }
     return m;
   });
@@ -204,7 +217,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
       while (a > j.owner && hid.has(a)) a--;
       if (hid.has(a)) continue;
       const b: CodeBlockJ = { owner: j.owner, lines: [{ n: -2, depth: 0, text: '', jn: j }] };
-      m.set(a, [...(m.get(a) ?? []), b]);
+      pushTo(m, a, b);
     }
     return m;
   });
@@ -320,7 +333,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   function fitCol(k: ColKey) { const next = { ...colSet() }; delete next[k]; setColSet(next); keepNumber(`metro.col.${k}`, undefined); }
   const fileCol = createMemo(() => {
     const m = new Map<string, string>(), s = S();
-    if (s) for (const row of s.items) { const r = s.run.rows[row], f = r.kind === 'ref' ? s.run.rows[r.ref!].file : r.kind === 'step' ? r.file : r.caller != null ? s.run.rows[r.caller].file : r.file; if (!m.has(f)) m.set(f, METRO[m.size % METRO.length]); }
+    if (s) for (const row of s.items) { const r = s.run.rows[row], f = r.kind === 'ref' ? s.run.rows[r.ref!].file : r.kind === 'step' ? r.file : r.caller != null ? s.run.rows[r.caller].file : r.file; if (!m.has(f)) m.set(f, FILE_COLORS[m.size % FILE_COLORS.length]); }
     return m;
   });
   const colOf = (it: number) => fileCol().get(metro(it).file) ?? fileCol().get(rowOf(it).file) ?? '#7b8279';
@@ -383,7 +396,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   const markOf = (r: { only?: string; change?: string; changeNote?: string }) => r.only ?? (r.changeNote ? (r.change === 'changed' ? `◆ ${r.changeNote}` : r.changeNote) : '');
   const usesMarks = (it: number) => {
     const by = new Map<string, string[]>();
-    for (const i of S()!.uses.get(S()!.items[it]) ?? []) { const w = markOf(R()[i]); if (w) by.set(w, [...(by.get(w) ?? []), short(R()[i].name)]); }
+    for (const i of S()!.uses.get(S()!.items[it]) ?? []) { const w = markOf(R()[i]); if (w) pushTo(by, w, short(R()[i].name)); }
     return [...by].map(([w, ns]) => ({ text: `${w}: ${ns.join(', ')}`, added: w === 'added' }));
   };
 
@@ -562,8 +575,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
     const rel = (f: string) => (f.startsWith(root() + '/') ? f.slice(root().length + 1) : f);
     const lineOf = (f: string, l: number) => lines(f)?.[l] ?? '';
     const files = new Set(trail().flatMap((t) => (t.at < s.items.length ? [R()[s.items[t.at]].caller] : [])).filter((c): c is number => c != null).map((c) => R()[c].file));
-    for (const f of files) lines(f);
-    await new Promise((r) => setTimeout(r, 300));
+    await whenRead(files);
     const md = walkthrough(s, trail(), `${basename(root())} · from ${short(R()[s.items[0]].name)}`, rel, lineOf, notesByItem());
     const file = (await api.fs.saveDialog(`${root()}/${basename(root())}-walk.md`)) as string | null;
     if (!file) return;
@@ -646,7 +658,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
       const i = p ? list.findIndex((j) => j.id === p.id) : -1, n = list[i < 0 && dir < 0 ? list.length - 1 : i + dir];
       if (!n) { say({ key: '◆', what: dir > 0 ? 'no junction after this one' : 'no junction before this one', why: '' }); return; }
       go({ jump: n.after }, true);
-      setTimeout(() => setJunctionPick(n), 0);
+      queueMicrotask(() => setJunctionPick(n));
       canvas.focus();
     };
     junctionNav.whatIf = (j) => {
@@ -697,7 +709,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
     x.fillStyle = '#ad9b6f';
     for (const it of Object.keys(notesByItem())) x.fillRect(1, yOf(Number(it)) - 1, 3, 3);
     if (c) {
-      x.fillStyle = '#ad9b6f';
+      x.fillStyle = cssVar('--flow-now', '#ad9b6f');
       x.beginPath(); x.arc(5.5, yOf(Math.min(c.at, n)), 3.5, 0, Math.PI * 2); x.fill();
     }
   }
@@ -786,7 +798,8 @@ export default function Sequence(props: { switcher: JSX.Element }) {
     sumCache().set(f, out);
     return out;
   };
-  const frameX = (f: number) => { const g = geom()!, [a, b] = S()!.span.get(f)!; let m = Infinity; for (let i = a; i <= b; i++) if (!hidden().has(i)) m = Math.min(m, g.x[i]); return m - 12; };
+  const frameXs = createMemo(() => { const g = geom(), s = S(), h = hidden(), out = new Map<number, number>(); if (!g || !s) return out; for (const [f, [a, b]] of s.span) { let m = Infinity; for (let i = a; i <= b; i++) if (!h.has(i)) m = Math.min(m, g.x[i]); out.set(f, m - 12); } return out; });
+  const frameX = (f: number) => frameXs().get(f) ?? Infinity;
   const visFrames = createMemo(() => {
     const s = S(), g = geom();
     if (!s || !g) return [] as number[];
@@ -863,7 +876,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
           <Show when={S() && geom()} fallback={<div class="empty" style={{ position: 'absolute', inset: 0 }}>{waitingText()}</div>}>
             <div class="mlegend">
               <div class="mrow">
-                <div class="mfiles" onWheel={hwheel}><span>{fileCol().size > METRO.length ? `line colour = file · ${METRO.length} colours, repeating` : 'line colour = file'}</span><For each={[...fileCol()]}>{([f, c]) => <span title={f}><i style={{ background: c }} />{basename(f)}</span>}</For></div>
+                <div class="mfiles" onWheel={hwheel}><span>{fileCol().size > FILE_COLORS.length ? `line colour = file · ${FILE_COLORS.length} colours, repeating` : 'line colour = file'}</span><For each={[...fileCol()]}>{([f, c]) => <span title={f}><i style={{ background: c }} />{basename(f)}</span>}</For></div>
                 <div class="mkeys"><span><b>◆</b>decides</span><span><b class="x">⊣</b>way out</span><span><b class="l">↻</b>loop</span><span><b class="l">⑂</b>via pointer</span></div>
               </div>
               <div class="mhead" ref={mheadEl} style={{ left: `${geom()!.x[0] ?? 0}px`, width: `${rowW()}px` }}>
@@ -1087,7 +1100,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
             const shown = () => p().options.filter((o) => o.label.toLowerCase().includes(pick()!.q.toLowerCase())).slice(0, 12);
             return (
               <div class="scap spick"><span class="key">{p().kind}</span>{p().kind === 'W' ? 'watch' : 'follow'}
-                <input class="sgoto" type="text" placeholder={p().kind === 'W' ? 'a member or global' : 'a parameter or what it passes on'} ref={(el) => setTimeout(() => el.focus())}
+                <input class="sgoto" type="text" placeholder={p().kind === 'W' ? 'a member or global' : 'a parameter or what it passes on'} ref={focusOnMount}
                   onInput={(e) => setPick({ ...pick()!, q: (e.target as HTMLInputElement).value })}
                   onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') shown()[0]?.go(); if (e.key === 'Escape') { setPick(null); canvas.focus(); } }} />
                 <div class="spickl"><For each={shown()}>{(o) => <button onMouseDown={(e) => { e.preventDefault(); o.go(); }}><span>{o.label}</span><span class="why">{o.note}</span></button>}</For></div>
@@ -1095,7 +1108,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
             );
           }}</Show>
           <Show when={gotoOpen()}>
-            <div class="scap"><span class="key">G</span>go to step <input class="sgoto" type="text" placeholder="number, or a shared walk" ref={(el) => setTimeout(() => el.focus())}
+            <div class="scap"><span class="key">G</span>go to step <input class="sgoto" type="text" placeholder="number, or a shared walk" ref={focusOnMount}
               onKeyDown={async (e) => {
                 e.stopPropagation();
                 const v = (e.target as HTMLInputElement).value;
@@ -1109,7 +1122,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
           </Show>
           <Show when={noteOpen()}>
             <div class="scap"><span class="key">N</span>note on {num(cur()!.at)} {short(rowOf(cur()!.at).name)}
-              <input class="snoteedit" type="text" value={notesByItem()[cur()!.at] ?? ''} placeholder="kept with this step and its shared link" ref={(el) => setTimeout(() => el.focus())}
+              <input class="snoteedit" type="text" value={notesByItem()[cur()!.at] ?? ''} placeholder="kept with this step and its shared link" ref={focusOnMount}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { setNote(cur()!.at, e.currentTarget.value); setNoteOpen(false); canvas.focus(); } if (e.key === 'Escape') { setNoteOpen(false); canvas.focus(); } }} /></div>
           </Show>
           <Show when={S() && geom()}><EdgeNav go={goEdge} right={SPINE + 8} /></Show>
@@ -1121,7 +1134,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
             <div class="sfind">
               <div class="in"><span class="q">/</span>
                 <Show when={!f().fn} fallback={<span class="fn">{f().fn} · {f().routes.length} paths from {short(R()[S()!.items[0]].name)}</span>}>
-                  <input type="text" placeholder="a function in this run" value={f().q} ref={(el) => setTimeout(() => el.focus())}
+                  <input type="text" placeholder="a function in this run" value={f().q} ref={focusOnMount}
                     onInput={(e) => setFind({ ...f(), q: e.currentTarget.value, sel: 0 })}
                     onKeyDown={(e) => {
                       e.stopPropagation();
@@ -1138,7 +1151,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
                 <Show when={!matches().length}><div class="none">no function by that name runs from here</div></Show>
               </Show>
               <Show when={f().fn}>
-                <div class="paths" tabindex="0" ref={(el) => setTimeout(() => el.focus())} onKeyDown={(e) => {
+                <div class="paths" tabindex="0" ref={focusOnMount} onKeyDown={(e) => {
                   e.stopPropagation();
                   if (e.key === 'ArrowDown') { e.preventDefault(); setFind({ ...f(), sel: Math.min(f().routes.length - 1, f().sel + 1) }); }
                   if (e.key === 'ArrowUp') { e.preventDefault(); setFind({ ...f(), sel: Math.max(0, f().sel - 1) }); }

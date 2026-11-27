@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SKIPPED_DIRS } from '../shared/search';
+import { LIST_SKIP as SKIP_DIRS } from '../shared/skips';
 
 export function atomicWrite(given: string, text: string | Buffer): void {
   let file = given;
@@ -61,26 +61,7 @@ export function listDir(dir: string): DirEntry[] {
 const SOURCE_EXT = new Set(['.rs', '.py', '.pyi', '.go', '.c', '.cc', '.cpp', '.cxx', '.c++', '.h', '.hh', '.hpp', '.hxx', '.ipp', '.inl']);
 export const isSource = (p: string) => SOURCE_EXT.has(path.extname(p).toLowerCase());
 
-export function listSources(root: string, cap = 20000): string[] {
-  return listFiles(root, cap, isSource);
-}
-
-const SKIP_DIRS = new RegExp(`^(${SKIPPED_DIRS.map((d) => d.replace(/[.]/g, '\\.').replace(/\*/g, '.*')).join('|')})$`, 'i');
-
-export function listFiles(root: string, cap = 50000, keep: (p: string) => boolean = () => true): string[] {
-  const out: string[] = [];
-  const walk = (d: string) => {
-    if (out.length >= cap) return;
-    for (const e of listDir(d)) {
-      if (e.dir) { if (!e.link && !SKIP_DIRS.test(e.name) && !e.name.startsWith('.')) walk(e.path); }
-      else if (keep(e.path) && out.length < cap) out.push(e.path);
-    }
-  };
-  walk(root);
-  return out;
-}
-
-export async function listSourcesAsync(root: string, cap = 20000): Promise<string[]> {
+export async function listFilesAsync(root: string, cap = 50000, keep: (p: string) => boolean = () => true): Promise<string[]> {
   const out: string[] = [];
   const walk = async (d: string) => {
     if (out.length >= cap) return;
@@ -88,10 +69,35 @@ export async function listSourcesAsync(root: string, cap = 20000): Promise<strin
     try { entries = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return; }
     for (const e of shapeDir(d, entries)) {
       if (e.dir) { if (!e.link && !SKIP_DIRS.test(e.name) && !e.name.startsWith('.')) await walk(e.path); }
-      else if (isSource(e.path) && out.length < cap) out.push(e.path);
+      else if (keep(e.path) && out.length < cap) out.push(e.path);
     }
   };
   await walk(root);
+  return out;
+}
+
+export const listSourcesAsync = (root: string, cap = 20000) => listFilesAsync(root, cap, isSource);
+
+export class FolderLists {
+  private lists = new Map<string, Promise<string[]>>();
+  private live = '';
+  watching(root: string): void { this.live = root; this.lists.clear(); }
+  stopped(): void { this.live = ''; this.lists.clear(); }
+  changed(): void { this.lists.clear(); }
+  get(root: string, kind: 'sources' | 'files'): Promise<string[]> {
+    const walk = () => (kind === 'sources' ? listSourcesAsync(root) : listFilesAsync(root));
+    if (!root || root !== this.live) return walk();
+    let p = this.lists.get(kind);
+    if (!p) { p = walk(); this.lists.set(kind, p); }
+    return p;
+  }
+}
+
+export async function statAll(files: string[], batch = 64): Promise<(fs.Stats | null)[]> {
+  const out: (fs.Stats | null)[] = new Array(files.length).fill(null);
+  for (let i = 0; i < files.length; i += batch) {
+    await Promise.all(files.slice(i, i + batch).map(async (f, j) => { try { out[i + j] = await fs.promises.stat(f); } catch {  } }));
+  }
   return out;
 }
 

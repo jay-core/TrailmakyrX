@@ -1,3 +1,4 @@
+import { pushTo } from './maps';
 export type Kind = 'in' | 'out' | 'call';
 export type Side = 'left' | 'right' | 'top' | 'bottom';
 export interface Pt { x: number; y: number }
@@ -28,8 +29,15 @@ export function port(sq: Box, at: Box, side: Side): Pt {
 
 const inside = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.nc && j < g.nr;
 
+let scratch: { n: number; gen: number; seen: Int32Array; dist: Float64Array; prev: Int32Array; exitOf: Int8Array } | null = null;
+
 function search(g: Grid, w: Want, used: Uint16Array, exits: Side[], enters: Side[]): { cells: [number, number][]; exit: Side; enter: Side } | null {
-  const N = g.nc * g.nr * 4, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), exitOf = new Int8Array(N).fill(-1);
+  const N = g.nc * g.nr * 4;
+  if (!scratch || scratch.n < N) scratch = { n: N, gen: 0, seen: new Int32Array(N), dist: new Float64Array(N), prev: new Int32Array(N), exitOf: new Int8Array(N) };
+  if (++scratch.gen > 1e9) { scratch.seen.fill(0); scratch.gen = 1; }
+  const { seen, dist: D, prev, exitOf } = scratch, gen = scratch.gen;
+  const dist = (st: number) => (seen[st] === gen ? D[st] : Infinity);
+  const reach = (st: number, c: number, from: number, rank: number) => { seen[st] = gen; D[st] = c; prev[st] = from; exitOf[st] = rank; push(c, st); };
   const fromHead = w.from.j < 0;
   const heap: [number, number][] = [];
   const push = (c: number, s: number) => { heap.push([c, s]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
@@ -38,18 +46,18 @@ function search(g: Grid, w: Want, used: Uint16Array, exits: Side[], enters: Side
   if (fromHead) for (let k = 0; k < g.nc; k++) {
     if (!free(k, 0)) continue;
     const st = k * 4 + 1, c = 1 + Math.abs(k - w.from.i) + (k === w.from.i ? 0 : BEND);
-    if (c < dist[st]) { dist[st] = c; prev[st] = -2; exitOf[st] = 0; push(c, st); }
+    if (c < dist(st)) reach(st, c, -2, 0);
   }
   else exits.forEach((s, rank) => {
     const [dx, dy] = STEP[s], i = w.from.i + dx, j = w.from.j + dy;
     if (!free(i, j)) return;
     const d = DIRS.findIndex(([a, b]) => a === dx && b === dy), st = (j * g.nc + i) * 4 + d, c = 1 + (rank ? OTHER_SIDE + rank : 0);
-    if (c < dist[st]) { dist[st] = c; prev[st] = -2; exitOf[st] = rank; push(c, st); }
+    if (c < dist(st)) reach(st, c, -2, rank);
   });
   let best = Infinity, bestState = -1, bestEnter: Side = enters[0];
   while (heap.length) {
     const [c, st] = pop();
-    if (c > dist[st] || c >= best) continue;
+    if (c > dist(st) || c >= best) continue;
     const cell = st >> 2, d = st & 3, i = cell % g.nc, j = (cell / g.nc) | 0;
     for (let e = 0; e < 4; e++) {
       if (e === (d + 2) % 4) continue;
@@ -61,7 +69,7 @@ function search(g: Grid, w: Want, used: Uint16Array, exits: Side[], enters: Side
       }
       if (!free(ni, nj)) continue;
       const ns = (nj * g.nc + ni) * 4 + e, cost = c + 1 + turn + used[(nj * g.nc + ni) * 2 + (e % 2)] * REUSE;
-      if (cost < dist[ns]) { dist[ns] = cost; prev[ns] = st; exitOf[ns] = exitOf[st]; push(cost, ns); }
+      if (cost < dist(ns)) reach(ns, cost, st, exitOf[st]);
     }
   }
   if (bestState < 0) return null;
@@ -88,7 +96,7 @@ function runsOf(cells: [number, number][], exit: Side, enter: Side): Run[] {
 
 export function trackOffsets(spans: { line: string; from: number; to: number; width: number; fixed?: boolean }[]): number[] {
   const byLine = new Map<string, number[]>();
-  spans.forEach((s, n) => byLine.set(s.line, [...(byLine.get(s.line) ?? []), n]));
+  spans.forEach((s, n) => pushTo(byLine, s.line, n));
   const out = new Array<number>(spans.length).fill(0);
   const slot = (k: number) => (k % 2 ? (k + 1) / 2 : k ? -k / 2 : 0);
   for (const ids of byLine.values()) {

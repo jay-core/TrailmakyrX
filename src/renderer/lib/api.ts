@@ -1,6 +1,6 @@
 import type { LithoApi } from '../../preload/preload';
-import { normPath } from '../../shared/paths';
-export { normPath };
+import { normPath, under } from '../../shared/paths';
+export { normPath, under };
 
 declare global { interface Window { litho: LithoApi } }
 export const api = window.litho;
@@ -24,4 +24,4 @@ export function uriToFile(u: string): string {
   return normPath(/^\/[A-Za-z]:/.test(s) ? s.slice(1) : s);
 }
 export const basename = (p: string) => p.replace(/\\/g, '/').split('/').pop() ?? p;
-export const relPath = (root: string, p: string) => (p.startsWith(root) ? p.slice(root.length).replace(/^[\\/]/, '') : p);
+export const relPath = (root: string, p: string) => (under(root, p) ? p.slice(root.length).replace(/^[\\/]/, '') : p);

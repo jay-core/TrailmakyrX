@@ -58,7 +58,7 @@ export function unclosed(body: FlowNode[], neverReturns: (to: Target) => boolean
       out.push({ what: v.what, name: v.name, opened: { line: v.line, text: v.text }, exit, path: s.path });
     }
   };
-  const loops: { breaks: State[]; continues: State[] }[] = [];
+  const loops: { breaks: State[]; continues: State[]; loop: boolean }[] = [];
   const calls = (list: FlowNode[], states: State[], stmt: string, line: number): State[] => {
     let cur = states;
     for (const n of list) {
@@ -87,7 +87,7 @@ export function unclosed(body: FlowNode[], neverReturns: (to: Target) => boolean
           if (n.kind === 'return' || n.kind === 'throw' || n.kind === 'co_return') { for (const s of cur) report(s, { kind: n.kind, line: n.line, text: n.text }); cur = []; }
           else if (n.kind === 'goto') cur = [];
           else if (n.kind === 'break' && loops.length) { loops[loops.length - 1].breaks.push(...cur); cur = []; }
-          else if (n.kind === 'continue' && loops.length) { loops[loops.length - 1].continues.push(...cur); cur = []; }
+          else if (n.kind === 'continue') { const lp = loops.findLast((l) => l.loop); if (lp) { lp.continues.push(...cur); cur = []; } }
           break;
         }
         case 'guard': cur = walk(n.body, cur); break;
@@ -96,18 +96,21 @@ export function unclosed(body: FlowNode[], neverReturns: (to: Target) => boolean
           const c = walk(n.cond, cur);
           const full = n.kind === 'if' ? n.arms.length === 2 : n.kind === 'switch' ? n.arms.some((a) => a.label.split(' · ').includes('default')) : n.kind === '?:';
           const after: State[] = full ? [] : c.map((s) => copy(s, `${n.text} · not taken`));
+          const sw = n.kind === 'switch' ? { breaks: [] as State[], continues: [] as State[], loop: false } : null;
+          if (sw) loops.push(sw);
           let fall: State[] = [];
           for (const a of n.arms) {
             const into = merge([...c.map((s) => copy(s, a.label === 'then' ? n.text : `${n.text} · ${a.label}`)), ...fall]);
             const res = walk(a.body, into);
             if (n.kind === 'switch' && a.fallsThrough && a !== n.arms[n.arms.length - 1]) fall = res; else { after.push(...res); fall = []; }
           }
-          cur = merge(after);
+          if (sw) loops.pop();
+          cur = merge([...after, ...(sw?.breaks ?? [])]);
           break;
         }
         case 'loop': {
           const before = walk(n.once, cur), pass = (xs: State[]) => xs.map((s) => copy(s, `${n.text} · pass`));
-          const lp = { breaks: [] as State[], continues: [] as State[] };
+          const lp = { breaks: [] as State[], continues: [] as State[], loop: true };
           loops.push(lp);
           const run = (from: State[]) => { lp.continues = []; const r = walk(n.each, pass(from)); return merge([...r, ...lp.continues]); };
           let done = n.kind === 'do' ? run(before) : merge(before), frontier = done;

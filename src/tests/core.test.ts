@@ -6,7 +6,7 @@ import { parse } from 'smol-toml';
 import { resolveDataDir, portableBase } from '../main/datadir';
 import { loadSettings, setSetting, lineOf } from '../main/settings';
 import { defaultFileText, defaults, SETTINGS } from '../shared/settings-schema';
-import { atomicWrite, saveBuffer, loadBuffers, dropBuffer, listSources, slashPath } from '../main/files';
+import { atomicWrite, saveBuffer, loadBuffers, dropBuffer, listSourcesAsync, slashPath } from '../main/files';
 import { normPath } from '../shared/paths';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'litho-'));
@@ -99,12 +99,12 @@ describe('files', () => {
     dropBuffer(d, '/p/x.cpp');
     expect(loadBuffers(d)).toEqual([]);
   });
-  it('listSources finds C/C++ files and skips build output', () => {
+  it('listSources finds C/C++ files and skips build output', async () => {
     const d = tmp();
     fs.mkdirSync(path.join(d, 'src')); fs.mkdirSync(path.join(d, 'build'));
     fs.writeFileSync(path.join(d, 'src/a.cpp'), ''); fs.writeFileSync(path.join(d, 'src/a.h'), '');
     fs.writeFileSync(path.join(d, 'build/gen.cpp'), ''); fs.writeFileSync(path.join(d, 'README.md'), '');
-    expect(listSources(d).map((p) => path.relative(d, p).split(path.sep).join('/')).sort()).toEqual(['src/a.cpp', 'src/a.h']);
+    expect((await listSourcesAsync(d)).map((p) => path.relative(d, p).split(path.sep).join('/')).sort()).toEqual(['src/a.cpp', 'src/a.h']);
   });
 });
 

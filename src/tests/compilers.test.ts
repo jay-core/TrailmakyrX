@@ -76,34 +76,34 @@ describe('the commands written for each compiler', () => {
     expect(commandFor(msvc, 'C:\\p\\a.cpp', ['-IC:\\p', '-std=c++17'])).toEqual(['C:\\VS\\cl.exe', '/nologo', '/TP', '/EHsc', '/IC:\\p', '/std:c++17', '/imsvcC:\\VS\\include', '/imsvcC:\\Kits\\ucrt', '/c', 'C:\\p\\a.cpp']);
     expect(commandFor(msvc, 'C:\\p\\a.c', [])).toEqual(['C:\\VS\\cl.exe', '/nologo', '/TC', '/imsvcC:\\VS\\include', '/imsvcC:\\Kits\\ucrt', '/c', 'C:\\p\\a.c']);
   });
-  it('a folder without its own database gets one naming that compiler', () => {
+  it('a folder without its own database gets one naming that compiler', async () => {
     const d = tmp(); made.push(d);
     const proj = path.join(d, 'proj');
     touch(path.join(proj, 'src/main.cpp'), 'int main() {}\n'); touch(path.join(proj, 'src/util.c'), 'int f(void) { return 0; }\n'); touch(path.join(proj, 'include/u.h'));
-    const db = (c: Compiler | null) => JSON.parse(fs.readFileSync(path.join(ensureCompileCommands(proj, path.join(d, 'state'), c)!, 'compile_commands.json'), 'utf8')) as { file: string; arguments: string[] }[];
-    const g = db(gcc);
+    const db = async (c: Compiler | null) => JSON.parse(fs.readFileSync(path.join((await ensureCompileCommands(proj, path.join(d, 'state'), c))!.dir, 'compile_commands.json'), 'utf8')) as { file: string; arguments: string[] }[];
+    const g = await db(gcc);
     expect(g.find((e) => e.file.endsWith('main.cpp'))!.arguments[0]).toBe(gcc.cxx);
     expect(g.find((e) => e.file.endsWith('util.c'))!.arguments[0]).toBe(gcc.cc);
-    const m = db(msvc).find((e) => e.file.endsWith('main.cpp'))!.arguments;
+    const m = (await db(msvc)).find((e) => e.file.endsWith('main.cpp'))!.arguments;
     expect(m.slice(0, 4)).toEqual([msvc.cxx, '/nologo', '/TP', '/EHsc']);
     expect(m).toContain(`/I${path.join(proj, 'include')}`);
-    expect(db(null).find((e) => e.file.endsWith('main.cpp'))!.arguments[0]).toBe('clang++');
+    expect((await db(null)).find((e) => e.file.endsWith('main.cpp'))!.arguments[0]).toBe('clang++');
   });
 });
 
 describe('a compile database written for another place', () => {
-  it('is passed over when its folder no longer exists, so SkyCodeX writes its own', () => {
+  it('is passed over when its folder no longer exists, so SkyCodeX writes its own', async () => {
     const d = tmp(); made.push(d);
     const proj = path.join(d, 'proj'), cpp = touch(path.join(proj, 'src', 'a.cpp'), 'int main() {}\n');
     const write = (dir: string, where: string) => touch(path.join(dir, 'compile_commands.json'), JSON.stringify([{ directory: where, file: 'src/a.cpp', arguments: ['clang++', '-c', 'src/a.cpp'] }]));
     write(proj, proj);
     expect(staleCompileCommands(proj)).toBe(false);
     expect(findCompileCommands(proj)).toBe(proj);
-    expect(ensureCompileCommands(proj, path.join(d, 'state'))).toBeNull();
+    expect(await ensureCompileCommands(proj, path.join(d, 'state'))).toBeNull();
     write(proj, path.join(d, 'old place', 'proj'));
     expect(staleCompileCommands(proj)).toBe(true);
     expect(findCompileCommands(proj)).toBeNull();
-    const own = ensureCompileCommands(proj, path.join(d, 'state'))!;
+    const own = (await ensureCompileCommands(proj, path.join(d, 'state')))!.dir;
     expect(JSON.parse(fs.readFileSync(path.join(own, 'compile_commands.json'), 'utf8')).map((e: { file: string }) => e.file)).toEqual([cpp]);
     fs.rmSync(path.join(proj, 'compile_commands.json'));
     write(path.join(proj, 'build'), path.join(d, 'gone'));
@@ -139,7 +139,7 @@ describe('MSVC mode in the real clangd', () => {
     const proj = path.join(d, 'proj'), file = touch(path.join(proj, 'main.cpp'), '#ifdef _MSC_VER\nint read_as_msvc();\n#endif\n#ifdef __GNUC__\nint read_as_gnu();\n#endif\nint main() { return 0; }\n');
     const names = async (c: Compiler | null) => {
       const lsp = new LspClient(() => {}, () => {});
-      await lsp.start(clangd!, proj, [], path.join(d, 'state'), c);
+      await lsp.start(clangd!, proj, [], { stateDir: path.join(d, 'state'), compiler: c });
       lsp.notify('textDocument/didOpen', { textDocument: { uri: pathToFileURL(file).href, languageId: 'cpp', version: 1, text: fs.readFileSync(file, 'utf8') } });
       const syms = (await lsp.request('textDocument/documentSymbol', { textDocument: { uri: pathToFileURL(file).href } })) as { name: string }[];
       lsp.stop();
