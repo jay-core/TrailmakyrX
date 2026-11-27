@@ -59,6 +59,15 @@ describe('grid arrow routes', () => {
     expect(crosses(r!.pts, filled)).toBe(false);
     expect(orthogonal(r!.pts)).toBe(true);
   });
+  it('two calls leaving one side of a square start on separate tracks and still end level with their steps', () => {
+    const filled: [number, number][] = [[0, 2], [3, 0], [3, 4]], w1 = want('call', [0, 2], [3, 0]), w2 = want('call', [0, 2], [3, 4]);
+    const [a, b] = routeAll(grid(5, 5, filled), [w1, w2]);
+    expect(a!.pts[0].y).not.toBe(b!.pts[0].y);
+    expect(a!.pts[0].x).toBe(b!.pts[0].x);
+    expect(a!.pts[a!.pts.length - 1].y).toBe(at(3, 0).y + 7);
+    expect(b!.pts[b!.pts.length - 1].y).toBe(at(3, 4).y + 7);
+    expect(crosses(a!.pts, filled) || crosses(b!.pts, filled)).toBe(false);
+  });
   it('neighbouring squares with no room between them use top or bottom sides', () => {
     const filled: [number, number][] = [[0, 1], [1, 1]], [r] = routeAll(grid(3, 3, filled), [want('in', [0, 1], [1, 1])]);
     expect(r).not.toBeNull();
@@ -100,8 +109,11 @@ describe('grid arrow routes', () => {
 });
 
 describe('track spacing from the space available', () => {
-  it('two overlapping runs on one line sit either side of its middle, a track apart', () => {
-    expect(trackOffsets([{ line: 'v1', from: 0, to: 3, width: 40 }, { line: 'v1', from: 2, to: 5, width: 40 }])).toEqual([-TRACK / 2, TRACK / 2]);
+  it('two overlapping runs on one line take the middle track and the next one', () => {
+    expect(trackOffsets([{ line: 'v1', from: 0, to: 3, width: 40 }, { line: 'v1', from: 2, to: 5, width: 40 }])).toEqual([0, TRACK]);
+  });
+  it('a run fixed to its end keeps the middle; an overlapping free run moves off it', () => {
+    expect(trackOffsets([{ line: 'h1', from: 2, to: 6, width: 20 }, { line: 'h1', from: 0, to: 3, width: 20, fixed: true }])).toEqual([TRACK, 0]);
   });
   it('runs that do not overlap share the middle track', () => {
     expect(trackOffsets([{ line: 'h2', from: 0, to: 1, width: 20 }, { line: 'h2', from: 3, to: 4, width: 20 }])).toEqual([0, 0]);

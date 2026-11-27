@@ -1612,11 +1612,13 @@ async function openGrid() {
 
 function trackStats() {
   const segs: { a: number; v: boolean; at: number; lo: number; hi: number }[] = [];
+  const svgTop = document.querySelector('.gview svg.glinks')?.getBoundingClientRect().top ?? 0, cellTops = ([...document.querySelectorAll('.gview .gcell')] as HTMLElement[]).map((e) => e.getBoundingClientRect().top - svgTop), gridTop = cellTops.length ? Math.min(...cellTops) : 0;
   ([...document.querySelectorAll('.gview svg.glinks path.ln')] as SVGPathElement[]).forEach((p, a) => {
     const cmds = (p.getAttribute('d') ?? '').match(/[MLQ][^MLQ]*/g) ?? [];
     const pts = cmds.map((t) => { const v = t.slice(1).trim().split(/\s+/).map(Number); return v.slice(-2); });
-    for (let k = 2; k < pts.length - 1; k++) {
+    for (let k = 1; k < pts.length - 1; k++) {
       const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+      if (Math.abs(y0 - y1) < 0.01 && y0 < gridTop) continue;
       if (Math.abs(x0 - x1) < 0.01 && Math.abs(y0 - y1) > 0.5) segs.push({ a, v: true, at: x0, lo: Math.min(y0, y1), hi: Math.max(y0, y1) });
       else if (Math.abs(y0 - y1) < 0.01 && Math.abs(x0 - x1) > 0.5) segs.push({ a, v: false, at: y0, lo: Math.min(x0, x1), hi: Math.max(x0, x1) });
     }

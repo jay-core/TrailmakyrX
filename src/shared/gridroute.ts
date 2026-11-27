@@ -86,15 +86,18 @@ function runsOf(cells: [number, number][], exit: Side, enter: Side): Run[] {
   return runs;
 }
 
-export function trackOffsets(spans: { line: string; from: number; to: number; width: number }[]): number[] {
+export function trackOffsets(spans: { line: string; from: number; to: number; width: number; fixed?: boolean }[]): number[] {
   const byLine = new Map<string, number[]>();
   spans.forEach((s, n) => byLine.set(s.line, [...(byLine.get(s.line) ?? []), n]));
   const out = new Array<number>(spans.length).fill(0);
+  const slot = (k: number) => (k % 2 ? (k + 1) / 2 : k ? -k / 2 : 0);
   for (const ids of byLine.values()) {
-    const order = [...ids].sort((a, b) => spans[a].from - spans[b].from || spans[a].to - spans[b].to), ends: number[] = [], track = new Map<number, number>();
-    for (const n of order) { let t = ends.findIndex((e) => e < spans[n].from); if (t < 0) { t = ends.length; ends.push(0); } ends[t] = spans[n].to; track.set(n, t); }
-    const total = ends.length, gap = Math.min(TRACK, Math.max(0, spans[ids[0]].width - 4) / Math.max(1, total));
-    for (const n of ids) out[n] = (track.get(n)! - (total - 1) / 2) * gap;
+    const at = new Map<number, number>(), overlap = (a: number, b: number) => spans[a].from <= spans[b].to && spans[b].from <= spans[a].to;
+    for (const n of ids) if (spans[n].fixed) at.set(n, 0);
+    const free = ids.filter((n) => !spans[n].fixed).sort((a, b) => spans[a].from - spans[b].from || spans[a].to - spans[b].to);
+    for (const n of free) { let k = 0; while ([...at].some(([m, t]) => t === slot(k) && overlap(m, n))) k++; at.set(n, slot(k)); }
+    const reach = Math.max(0, ...[...at.values()].map(Math.abs)), gap = Math.min(TRACK, Math.max(0, spans[ids[0]].width - 4) / (2 * reach + 1));
+    for (const n of ids) out[n] = at.get(n)! * gap;
   }
   return out;
 }
@@ -102,7 +105,8 @@ export function trackOffsets(spans: { line: string; from: number; to: number; wi
 function shape(g: Grid, w: Want, cells: [number, number][], runs: Run[], exit: Side, enter: Side, offs: Map<Run, number>): Pt[] {
   const sq1 = g.cell(w.to.i, w.to.j), p1 = port(sq1, w.to.at, enter);
   const head = w.from.j < 0 ? { top: g.cell(0, 0).y - OUTSIDE - 1, own: g.cell(w.from.i, 0), first: g.cell(cells[0][0], 0) } : null;
-  const p0 = head ? { x: head.first.x + head.first.w / 2, y: head.top } : port(g.cell(w.from.i, w.from.j), w.from.at, exit);
+  const base = head ? { x: head.first.x + head.first.w / 2, y: head.top } : port(g.cell(w.from.i, w.from.j), w.from.at, exit), off0 = runs.length > 1 ? offs.get(runs[0]) ?? 0 : 0;
+  const p0 = runs[0].h ? { x: base.x, y: base.y + off0 } : { x: base.x + off0, y: base.y };
   const line = runs.map((r, n) => {
     if (n === 0) return r.h ? p0.y : p0.x;
     if (n === runs.length - 1) return r.h ? p1.y : p1.x;
@@ -142,11 +146,11 @@ export function routeAll(g: Grid, wants: Want[]): (Route | null)[] {
     }
     return f ? { ...f, runs: runsOf(f.cells, f.exit, f.enter) } : null;
   });
-  const middle: Run[] = [];
-  for (const f of found) if (f) f.runs.forEach((r, n) => { if (n > 0 && n < f.runs.length - 1 && r.cells.length) middle.push(r); });
+  const middle: Run[] = [], fixed = new Set<Run>();
+  for (const f of found) if (f) f.runs.forEach((r, n) => { if (!r.cells.length) return; middle.push(r); if (n === f.runs.length - 1 || f.runs.length === 1) fixed.add(r); });
   const offsets = trackOffsets(middle.map((r) => {
     const ks = r.cells.map(([i, j]) => (r.h ? i : j)), [i0, j0] = r.cells[0], b = g.cell(i0, j0);
-    return { line: r.h ? `h${j0}` : `v${i0}`, from: Math.min(...ks), to: Math.max(...ks), width: r.h ? b.h : b.w };
+    return { line: r.h ? `h${j0}` : `v${i0}`, from: Math.min(...ks), to: Math.max(...ks), width: r.h ? b.h : b.w, fixed: fixed.has(r) };
   }));
   const offs = new Map(middle.map((r, n) => [r, offsets[n]] as [Run, number]));
   return wants.map((w, n) => {
