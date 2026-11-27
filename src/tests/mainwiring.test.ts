@@ -45,6 +45,7 @@ describe('comparing commits', () => {
   const repo = () => {
     const r = tmp();
     git(r, 'init', '-q');
+    git(r, 'config', 'core.autocrlf', 'false');
     touch(path.join(r, 'sub1', 'one.c'), 'int one;\n');
     touch(path.join(r, 'sub2', 'two.c'), 'int two;\n');
     git(r, 'add', '.');

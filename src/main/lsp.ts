@@ -267,20 +267,22 @@ export class LspClient {
     return this.ready;
   }
 
-  stop(): void {
+  stop(): Promise<void> {
     this.gen++;
     const p = this.proc;
-    if (!p) return;
+    if (!p) return Promise.resolve();
     try { this.notify('exit', null); } catch {  }
     p.removeAllListeners('exit');
     p.stdout?.removeAllListeners('data');
     p.stderr?.removeAllListeners('data');
     const force = setTimeout(() => { if (p.exitCode === null && p.signalCode === null) { try { p.kill('SIGKILL'); } catch {  } } }, 3000);
     force.unref?.();
+    const gone = new Promise<void>((res) => { if (p.exitCode !== null || p.signalCode !== null) res(); else p.once('exit', () => res()); });
     p.once('exit', () => clearTimeout(force));
     p.kill();
     this.proc = null;
     this.failAll(`${this.name} restarted`);
+    return gone;
   }
 
   private failAll(why: string): void {

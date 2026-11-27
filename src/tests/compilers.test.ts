@@ -142,7 +142,7 @@ describe('MSVC mode in the real clangd', () => {
       await lsp.start(clangd!, proj, [], { stateDir: path.join(d, 'state'), compiler: c });
       lsp.notify('textDocument/didOpen', { textDocument: { uri: pathToFileURL(file).href, languageId: 'cpp', version: 1, text: fs.readFileSync(file, 'utf8') } });
       const syms = (await lsp.request('textDocument/documentSymbol', { textDocument: { uri: pathToFileURL(file).href } })) as { name: string }[];
-      lsp.stop();
+      await lsp.stop();
       return syms.map((x) => x.name).sort();
     };
     expect(await names({ kind: 'msvc', cxx: '/opt/msvc/bin/cl.exe', cc: '/opt/msvc/bin/cl.exe', version: '', include: [] })).toEqual(['main', 'read_as_msvc']);
