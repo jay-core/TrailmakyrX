@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeAll, sidesOf, sideOrder, segmentsOf, overlaps, freeSpot, spotsAround, trackOffsets, TRACK, type Grid, type Want, type Box, type Pt } from '../shared/gridroute';
+import { routeAll, sidesOf, sideOrder, segmentsOf, overlaps, freeSpot, spotsAround, trackOffsets, TRACK, HEAD, type Grid, type Want, type Box, type Pt } from '../shared/gridroute';
 
 const W = 40, H = 20, G = 2;
 const cell = (i: number, j: number): Box => ({ x: i * (W + G), y: j * (H + G), w: W, h: H });
@@ -113,7 +113,7 @@ describe('track spacing from the space available', () => {
     expect(trackOffsets([{ line: 'v1', from: 0, to: 3, width: 40 }, { line: 'v1', from: 2, to: 5, width: 40 }])).toEqual([0, TRACK]);
   });
   it('a run fixed to its end keeps the middle; an overlapping free run moves off it', () => {
-    expect(trackOffsets([{ line: 'h1', from: 2, to: 6, width: 20 }, { line: 'h1', from: 0, to: 3, width: 20, fixed: true }])).toEqual([TRACK, 0]);
+    expect(trackOffsets([{ line: 'h1', from: 2, to: 6, width: 40 }, { line: 'h1', from: 0, to: 3, width: 40, fixed: true }])).toEqual([TRACK, 0]);
   });
   it('runs that do not overlap share the middle track', () => {
     expect(trackOffsets([{ line: 'h2', from: 0, to: 1, width: 20 }, { line: 'h2', from: 3, to: 4, width: 20 }])).toEqual([0, 0]);
@@ -123,7 +123,7 @@ describe('track spacing from the space available', () => {
     const sorted = [...offs].sort((a, b) => a - b), gaps = sorted.slice(1).map((v, k) => Math.round((v - sorted[k]) * 1000) / 1000);
     expect(new Set(gaps).size).toBe(1);
     expect(gaps[0]).toBeLessThanOrEqual(TRACK);
-    expect(Math.max(...offs.map(Math.abs))).toBeLessThanOrEqual(width / 2 - 2);
+    expect(Math.max(...offs.map(Math.abs))).toBeLessThanOrEqual(width / 2 - HEAD);
   });
   it('lines are spaced independently', () => {
     expect(trackOffsets([{ line: 'v1', from: 0, to: 3, width: 40 }, { line: 'v2', from: 0, to: 3, width: 40 }])).toEqual([0, 0]);

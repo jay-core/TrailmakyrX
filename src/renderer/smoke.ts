@@ -293,6 +293,7 @@ export async function runSmoke() {
     report.flowChanged = [...changed()].map((i) => { const r = seq()!.run.rows[i]; return `${r.name} ${r.file.split('/').pop()}:${r.start}+${r.lines}`; });
     report.gridCollisions = auditGrid();
     report.gridTracksEntry = trackStats();
+    { const c = arrowsClickable(), svg = document.querySelector('.gview svg.glinks')!.getBoundingClientRect(); report.gridClickEntry = { arrows: c.arrows, clickable: c.clickable, onTop: c.missed.map((h) => { const q = h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)), e = document.elementFromPoint(svg.left + q.x, svg.top + q.y) as HTMLElement | null; return e ? `${e.tagName.toLowerCase()}.${(e.getAttribute('class') ?? '').split(' ').join('.')} z=${getComputedStyle(e).zIndex}` : 'none'; }) }; }
     {
       const rects = (sel: string) => ([...document.querySelectorAll(sel)] as HTMLElement[]).filter((e) => (e.textContent ?? '').trim()).map((e) => e.getBoundingClientRect());
       const spread = (xs: number[]) => (xs.length ? Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10 : null);
@@ -349,9 +350,13 @@ export async function runSmoke() {
         });
         const stepNow = () => Number(/Step (\d+)/.exec(document.querySelector('.ghd')?.textContent ?? '')?.[1] ?? 0);
         const from = stepNow(), h = document.querySelector('.gview svg.glinks path.hit') as SVGPathElement | null;
-        h?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(500);
+        await shot('8a-before-arrow-click');
+        { const svgR = document.querySelector('.gview svg.glinks')!.getBoundingClientRect(), q = h ? h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)) : null; const tgt = q ? document.elementFromPoint(svgR.left + q.x, svgR.top + q.y) : null; tgt?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: svgR.left + (q?.x ?? 0), clientY: svgR.top + (q?.y ?? 0) })); }
+        await sleep(600);
+        await shot('8b-after-arrow-click');
         const went = stepNow(), hook = !!document.querySelector('.gtop .gback');
-        (document.querySelector('.gtop .gback') as HTMLElement | null)?.click(); await sleep(500);
+        (document.querySelector('.gtop .gback') as HTMLElement | null)?.click(); await sleep(600);
+        await shot('8c-after-back');
         report.gridArrows = {
           step: from, arrows: ends.length, labels: labs.length, labelsOnSquares: labs.filter((l) => squares.some((s) => hit(l, s))).length,
           inEndsLeft: ends.filter((e) => e.kind !== 'call' && e.side === 'left').length, inOther: ends.filter((e) => e.kind !== 'call' && e.side !== 'left').length,
@@ -360,6 +365,11 @@ export async function runSmoke() {
         };
         const gs = () => document.querySelector('.gview .gscroll') as HTMLElement;
         report.edgeGrid = await edgeCheck('.gview', () => gs().scrollTop, () => gs().scrollHeight - gs().clientHeight);
+        { const c = arrowsClickable(); report.gridClick25 = { arrows: c.arrows, clickable: c.clickable }; }
+        (document.querySelector('.gview .gcell.has') as HTMLElement | null)?.click(); await sleep(400);
+        const openBefore = !!document.querySelector('.gview .gcell.pk');
+        (document.querySelector('.lane1 .restart') as HTMLElement | null)?.click(); await sleep(500);
+        report.restartCollapses = { openBefore, openAfter: !!document.querySelector('.gview .gcell.pk'), step: stepNow() };
         await shot('7b-grid-arrows');
       }
       if (stillOpen) (document.querySelector('.gview') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -1622,6 +1632,12 @@ async function edgeCheck(host: string, pos: () => number, most: () => number) {
   return { present: true, buttons: btns.length, labels: btns.map((e) => e.querySelector('span')?.textContent), fromRight: Math.round(b.right - n.right), centreDy: Math.round(n.top + n.height / 2 - (b.top + b.height / 2)), opacity: getComputedStyle(btns[0]).opacity, most: Math.round(most()), at };
 }
 
+function arrowsClickable() {
+  const svg = document.querySelector('.gview svg.glinks') as SVGSVGElement | null, o = svg?.getBoundingClientRect(), hits = ([...document.querySelectorAll('.gview svg.glinks path.hit')] as SVGPathElement[]);
+  const missed = hits.filter((h) => { const q = h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)); return document.elementFromPoint((o?.left ?? 0) + q.x, (o?.top ?? 0) + q.y) !== h; });
+  return { arrows: hits.length, clickable: hits.length - missed.length, missed };
+}
+
 function trackStats() {
   const segs: { a: number; v: boolean; at: number; lo: number; hi: number }[] = [];
   const svgTop = document.querySelector('.gview svg.glinks')?.getBoundingClientRect().top ?? 0, cellTops = ([...document.querySelectorAll('.gview .gcell')] as HTMLElement[]).map((e) => e.getBoundingClientRect().top - svgTop), gridTop = cellTops.length ? Math.min(...cellTops) : 0;
@@ -1751,6 +1767,7 @@ async function rulesCheck(report: Record<string, unknown>, scenario: string) {
         const squares = [...document.querySelectorAll('.gview .gcell.has')].map((e) => e.getBoundingClientRect());
         for (const p of paths) {
           if (!p.querySelector('title') && !p.closest('[title]')) note('an arrow without a hover (rule 8)', it, p.classList[1]);
+          { const h = p.previousElementSibling as SVGPathElement | null; if (h?.classList.contains('hit')) { const q = h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)), hx = o.left + q.x, hy = o.top + q.y; if (hx >= pane.left && hx <= pane.right && hy >= pane.top && hy <= pane.bottom && document.elementFromPoint(hx, hy) !== h) note('an arrow cannot be clicked where it is drawn', it, p.classList[1]); } }
           const e = p.getPointAtLength(p.getTotalLength()), x = o.left + e.x, y = o.top + e.y;
           if (x < pane.left - pane.width || x > pane.right + pane.width || y < pane.top - pane.height || y > pane.bottom + pane.height) { note('an arrow end beyond the built squares (not checked)', it, p.classList[1]); continue; }
           const f = endFit(x, y, squares, boxes);

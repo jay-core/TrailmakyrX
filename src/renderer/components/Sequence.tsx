@@ -428,7 +428,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   onCleanup(() => { clearInterval(timer); clearInterval(tourTimer); clearTimeout(peekTimer); });
   useFlowControls({
     playing, speed, setSpeed, toggle: () => { stopTour(); setPlaying(!playing()); canvas.focus(); },
-    restart: () => { stopTour(); setPlaying(false); go('home'); canvas.focus(); }, step: () => { stopTour(); setPlaying(false); go('next'); canvas.focus(); },
+    restart: () => { stopTour(); setPlaying(false); setWholeBlocks(new Set<number>()); setCrumbsAll(false); setJunctionPick(null); go('home'); canvas.focus(); }, step: () => { stopTour(); setPlaying(false); go('next'); canvas.focus(); },
     centre: () => { setManual(0); canvas.focus(); },
   }, onCleanup);
 

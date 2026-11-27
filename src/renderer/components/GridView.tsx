@@ -399,7 +399,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
   }
   createEffect(on([curCell, pick], () => requestAnimationFrame(() => centre(false))));
   useFlowControls({
-    playing, speed, setSpeed, toggle: () => play(), restart: () => { stop(); report(stepMove('home')); }, step: () => { stop(); report(stepMove('next')); },
+    playing, speed, setSpeed, toggle: () => play(), restart: () => { stop(); setPick(null); setRoute(null); report(stepMove('home')); }, step: () => { stop(); report(stepMove('next')); },
     centre: () => { centre(true); canvas.focus(); }, heat, toggleHeat: () => setHeat(!heat()), exportPng,
   }, onCleanup);
 
@@ -584,7 +584,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
                   )}</For>
                   <Show when={drawn()}>{(dr) => (
                     <>
-                      <svg class="glinks" width={side() + geo().x.size + 8} height={head() + geo().y.size + 8} aria-hidden="true">
+                      <svg class="glinks" width={side() + geo().x.size + lay().route + 8} height={head() + geo().y.size + lay().route + 8} aria-hidden="true">
                         <defs>
                           <marker id="glk-in" markerUnits="userSpaceOnUse" viewBox={`0 0 ${TIP} 4`} refX={TIP} refY="2" markerWidth={TIP} markerHeight="4" orient="auto"><path d={`M0 0 L${TIP} 2 L0 4 z`} style={{ fill: 'var(--grid-in)' }} /></marker>
                           <marker id="glk-out" markerUnits="userSpaceOnUse" viewBox={`0 0 ${TIP} 4`} refX={TIP} refY="2" markerWidth={TIP} markerHeight="4" orient="auto"><path d={`M0 0 L${TIP} 2 L0 4 z`} style={{ fill: 'var(--grid-out)' }} /></marker>

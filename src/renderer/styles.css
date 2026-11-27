@@ -863,7 +863,7 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: #e
 .gcell.on:not(.pk) .dots em { color: #171817; }
 .glinks { position: absolute; left: 0; top: 0; pointer-events: none; z-index: var(--z-grid-arrows); overflow: visible; }
 .glinks .ln { fill: none; stroke-width: .5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.glinks .hit { fill: none; stroke: transparent; stroke-width: 7; pointer-events: stroke; cursor: pointer; }
+.glinks .hit { fill: none; stroke: transparent; stroke-width: 5; pointer-events: stroke; cursor: pointer; }
 .glinks .ln.far { stroke-dasharray: 3 3; opacity: .55; }
 .glinks .hit:hover + .ln { stroke-width: 1.2; opacity: 1; filter: brightness(1.35); }
 .gcell .gm { margin-left: 2px; font: 400 10.5px var(--ui); font-style: normal; color: #9ea39b; white-space: nowrap; }

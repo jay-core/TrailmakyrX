@@ -7,7 +7,7 @@ export interface End { i: number; j: number; at: Box }
 export interface Want { kind: Kind; from: End; to: End }
 export interface Route { pts: Pt[]; exit: Side; enter: Side }
 
-export const OUTSIDE = 1, TRACK = 3, BEND = 3, OTHER_SIDE = 12, REUSE = 1, LOOP = 6;
+export const OUTSIDE = 1, TRACK = 3, BEND = 3, OTHER_SIDE = 12, REUSE = 1, LOOP = 6, HEAD = 6;
 const STEP: Record<Side, [number, number]> = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
 const DIRS: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const ENTERED: Side[] = ['left', 'top', 'right', 'bottom'];
@@ -96,7 +96,7 @@ export function trackOffsets(spans: { line: string; from: number; to: number; wi
     for (const n of ids) if (spans[n].fixed) at.set(n, 0);
     const free = ids.filter((n) => !spans[n].fixed).sort((a, b) => spans[a].from - spans[b].from || spans[a].to - spans[b].to);
     for (const n of free) { let k = 0; while ([...at].some(([m, t]) => t === slot(k) && overlap(m, n))) k++; at.set(n, slot(k)); }
-    const reach = Math.max(0, ...[...at.values()].map(Math.abs)), gap = Math.min(TRACK, Math.max(0, spans[ids[0]].width - 4) / (2 * reach + 1));
+    const reach = Math.max(0, ...[...at.values()].map(Math.abs)), gap = Math.min(TRACK, Math.max(0, spans[ids[0]].width - 2 * HEAD) / (2 * reach + 1));
     for (const n of ids) out[n] = at.get(n)! * gap;
   }
   return out;
