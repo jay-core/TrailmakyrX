@@ -292,6 +292,15 @@ export async function runSmoke() {
     report.flowRipple = [...document.querySelectorAll('.gview .grh.chg b, .gview .gch.chg b')].map(headText);
     report.flowChanged = [...changed()].map((i) => { const r = seq()!.run.rows[i]; return `${r.name} ${r.file.split('/').pop()}:${r.start}+${r.lines}`; });
     report.gridCollisions = auditGrid();
+    {
+      const rects = (sel: string) => ([...document.querySelectorAll(sel)] as HTMLElement[]).filter((e) => (e.textContent ?? '').trim()).map((e) => e.getBoundingClientRect());
+      const spread = (xs: number[]) => (xs.length ? Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10 : null);
+      const firstRowOff = ([...document.querySelectorAll('.gview .grf')] as HTMLElement[]).map((f) => { const t = f.getBoundingClientRect().top, rowTops = rects('.gview .grh').map((r) => r.top).filter((y) => y >= t - 1); return rowTops.length ? Math.round((Math.min(...rowTops) - t) * 10) / 10 : null; });
+      const foot = document.querySelector('.gview .gfoot')?.getBoundingClientRect(), m = document.querySelector('.gview .gmk .m'), txt = m?.lastChild, rg = document.createRange();
+      let footDy: number | null = null;
+      if (foot && txt) { rg.selectNodeContents(txt); const tr = rg.getBoundingClientRect(); footDy = Math.round((foot.top + foot.height / 2 - (tr.top + tr.height / 2)) * 10) / 10; }
+      report.gridHeadLanes = { fTops: spread(rects('.gview .gch span').map((r) => r.top)), nameTops: spread(rects('.gview .gch b').map((r) => r.top)), sideFileLefts: spread(rects('.gview .grf').map((r) => r.left)), sideFnLefts: spread(rects('.gview .grh span').map((r) => r.left)), sideNameLefts: spread(rects('.gview .grh b').map((r) => r.left)), fileToFirstRow: firstRowOff, footDy };
+    }
     await shot('5-flow-grid');
     {
       const sq = [...document.querySelectorAll('.gview .gcell.has')] as HTMLElement[];

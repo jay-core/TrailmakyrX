@@ -815,13 +815,13 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: #e
 .gscroll { position: relative; flex: 1; min-height: 0; overflow: auto; }
 .gsz { position: relative; }
 .gfb { position: absolute; padding-left: 2px; font: 400 11px var(--ui); color: var(--c); border-bottom: 2px solid color-mix(in srgb, var(--c) 70%, transparent); white-space: nowrap; overflow: hidden; }
-.gch { position: absolute; display: flex; flex-direction: column; justify-content: flex-end; padding-left: 4px; cursor: default; overflow: hidden; }
+.gch { position: absolute; display: flex; flex-direction: column; justify-content: flex-start; padding-left: 4px; cursor: default; overflow: hidden; }
 .gch span { font: 400 10px var(--mono); color: #5f665f; }
 .gch b { font: 500 11.5px/1.2 var(--mono); color: #9ea39b; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .gch.on b, .grh.on b { color: #e3d6ad; } .gch.pk b, .grh.pk b { color: #e3e6df; font-weight: 600; } .gch.lv b, .grh.lv b { color: var(--err); }
 .gax { position: absolute; font: 600 10px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
 .grb { position: absolute; border-right: 2px solid var(--c); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.grf { position: absolute; padding-left: 2px; font: 400 10.5px var(--ui); color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grf { position: absolute; padding-left: 2px; font: 400 10.5px var(--ui); color: var(--c); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .grh { position: absolute; display: flex; align-items: center; gap: 6px; }
 .grh span { flex: none; font: 400 10px var(--mono); color: #5f665f; } .grh b { font: 500 12.5px var(--mono); color: #9ea39b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grh b { flex: 0 1 auto; min-width: 0; } .grh .gw { flex: 1 1 auto; font: 300 10.5px var(--ui); font-style: normal; color: var(--info); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -883,6 +883,7 @@ mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: #e
 .gtag.out { opacity: 0; }
 .gtot { position: absolute; background: var(--bg); z-index: var(--z-grid-totals); }
 .gax.w2 { white-space: normal; width: 64px; line-height: 1.2; }
+.gax.gfoot { display: flex; align-items: center; }
 .gtot .t { position: absolute; display: flex; align-items: center; font: 400 11px var(--mono); color: #6f766f; }
 .gtot .t i { display: block; height: 4px; background: #4a504a; } .gtot .t.pk { color: #e3d6ad; } .gtot .t.pk i { background: #e3d6ad; }
 .gmk { position: absolute; left: 0; background: var(--bg); z-index: var(--z-grid-call-counts); }

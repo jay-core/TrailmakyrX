@@ -17,9 +17,10 @@ import Lane from './Lane';
 import { Skyline } from './Sequence';
 
 const GAP = 4;
-const EDGE = 4, PAD = 4, NAME_GAP = 6, BAND_TOP = 8, BAND_H = 16, BAND_X = 12, BAND_W = 20, TOT_GAP = 8, PX = 12;
+const EDGE = 4, PAD = 4, NAME_GAP = 6, BAND_TOP = 8, BAND_H = 16, BAND_X = 12, TOT_GAP = 8, PX = 12;
 const CROSS = 40, BAR_W = 28, BAR_H = 14, WIDE = 92, TALL = 28, NAME_LINES = 4, OPEN_ROWS = 6, SIDE_SHARE = 0.4, OPEN_SHARE = 0.6, RIGHT = 12;
-const HEAD_NAMES = BAND_TOP + BAND_H + NAME_GAP, ROW_NAMES = BAND_X + BAND_W + 2 * PAD;
+const HEAD_NAMES = BAND_TOP + BAND_H + NAME_GAP, SIDE_BAND = 2 * PAD, FILE_MAX = 96;
+const fileText = (f: string) => basename(f).replace(/\.(?=[^.]+$)/, '​.');
 const PAL = ['#a3a8a0', '#8fa98a', '#c9b27a', '#6fa0a0', '#a8929e', '#c08a74', '#7a90c4', '#b07fa4', '#9aa86f', '#6f8fb8'];
 const short = (n: string) => n.replace(/^.*::(?=[^:]+$)/, '');
 const wrapName = (n: string) => n.replace(/_/g, '_​');
@@ -239,21 +240,22 @@ export default function GridView(props: { switcher: JSX.Element }) {
     const fW = textBox('grh', 'span'), bW = textBox('grh', 'b'), gW = textBox('grh', 'em.gw'), axW = textBox('gax'), fileW = textBox('grf');
     const fn = most(rs, (r) => fW(fnText(r)));
     const rW = textBox('grh', 'em.gr'), name = most(rs, (r) => { const w = mk(r.key)?.fw; return bW(r.name) + (recRows().has(r.key) ? NAME_GAP + rW('⟲') : 0) + (w ? NAME_GAP + gW(w) : 0); });
-    const files = most([...new Set(rs.map((r) => r.file))], (f) => fileW(basename(f)));
-    const corner = ROW_NAMES + axW('called ↓') + 2 * NAME_GAP + axW('caller →') + NAME_GAP;
-    const sideNeed = Math.max(corner, ROW_NAMES + fn + NAME_GAP + name + NAME_GAP, BAND_X + files + NAME_GAP);
+    const fileCol = Math.min(FILE_MAX, Math.ceil(most([...new Set(rs.map((r) => r.file))], (f) => fileW(basename(f)))));
+    const rowNames = BAND_X + fileCol + SIDE_BAND + 2 * PAD;
+    const corner = BAND_X + axW('called ↓') + 2 * NAME_GAP + axW('caller →') + NAME_GAP;
+    const sideNeed = Math.max(corner, rowNames + fn + NAME_GAP + name + NAME_GAP);
     const sideMax = Math.max(corner, Math.floor(vw() * SIDE_SHARE));
     const tW = textBox('gtot', 'div.t'), mW = textBox('gmk', 'div.m'), mGap = parseFloat(styleOf('gmk', 'div.m').rowGap) || 0, mTop = parseFloat(styleOf('gmk', 'div.m').top) || 0;
     const tot = NAME_GAP + BAR_W + NAME_GAP + most(rs, (r) => tW(timesText(r))) + NAME_GAP;
-    const mH = BAR_H + mGap + textHeight('gmk', 'div.m')('0', 100), footH = mTop + mH + NAME_GAP;
+    const mTextH = textHeight('gmk', 'div.m')('0', 100), mH = BAR_H + mGap + mTextH, footH = mTop + mH + NAME_GAP;
     const stepH = Math.max(textHeight('gstep', 'code')('x', 1000), textHeight('gstep', 'i')('x', 1000), textHeight('gstep', 'small')('x', 1000)) + 2 * PAD;
     const pkGap = parseFloat(styleOf('gcell pk').rowGap) || 0, pkPad = parseFloat(styleOf('gcell pk').paddingTop) || 0;
     const fileShare = new Map<string, number>(), bandW = textBox('gfb');
     cs.forEach((c, i) => { if (i && cs[i - 1].file === c.file) return; let k = i; while (k + 1 < cs.length && cs[k + 1].file === c.file) k++; const per = Math.ceil(bandW(basename(c.file)) / (k - i + 1)) + 2; for (let q = i; q <= k; q++) fileShare.set(cs[q].key, per); });
     return {
-      side: Math.min(sideMax, sideNeed), sideBound: sideNeed > sideMax, fn, tot, mH, footH, foot: footH + NAME_GAP, stepH, lineH: stepH + pkGap, pkPad,
+      side: Math.min(sideMax, sideNeed), sideBound: sideNeed > sideMax, fileCol, rowNames, mText: mTop + BAR_H + mGap, mTextH, fn, tot, mH, footH, foot: footH + NAME_GAP, stepH, lineH: stepH + pkGap, pkPad,
       nameH: textHeight('grh', 'b')('x', 1000), spanH: textHeight('gch', 'span')('ƒ1', 100), lineCH: textHeight('gch', 'b')('x', 1000), fileH: textHeight('grf')('x', 1000) + EDGE / 2,
-      count: new Map(cs.map((c) => [c.key, mW(String(c.count)) + EDGE / 2])), fileShare, fileFit: (f: string, w: number) => fileW(basename(f)) <= w,
+      count: new Map(cs.map((c) => [c.key, mW(String(c.count)) + EDGE / 2])), fileShare, fileFit: (f: string, w: number, h: number) => textHeight('grf')(fileText(f), w) <= h + 0.5,
     };
   });
   const openNeed = createMemo(() => {
@@ -576,7 +578,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
     const g = c.getContext('2d')!; g.setTransform(sc, 0, 0, sc, -tx * TILE, -ty * TILE); g.fillStyle = '#171817'; g.fillRect(0, 0, W, H);
     g.font = probe.font; g.textBaseline = 'middle';
     cols().forEach((cc, i) => { g.fillStyle = col().get(cc.file)!; g.fillRect(side() + G.x.at[i], top - NAME_GAP, G.x.w[i] - 2, 2); g.fillStyle = '#9ea39b'; names[i].forEach((ln, k) => g.fillText(ln, side() + G.x.at[i] + PAD, top - 2 * NAME_GAP - (names[i].length - k - 0.5) * LH)); });
-    rows().forEach((rr, j) => { const my = top + G.y.at[j] + (G.y.w[j] - 2) / 2; g.fillStyle = col().get(rr.file)!; g.fillRect(BAND_X + BAND_W - 2, top + G.y.at[j], 2, G.y.w[j] - 2); g.fillStyle = '#9ea39b'; g.fillText(rr.name, ROW_NAMES + NAME_GAP, my); g.fillText(`×${rr.count}`, side() + G.x.size + TOT_GAP + NAME_GAP, my); });
+    rows().forEach((rr, j) => { const my = top + G.y.at[j] + (G.y.w[j] - 2) / 2; g.fillStyle = col().get(rr.file)!; g.fillRect(BAND_X + lay().fileCol + SIDE_BAND - 2, top + G.y.at[j], 2, G.y.w[j] - 2); g.fillStyle = '#9ea39b'; g.fillText(rr.name, lay().rowNames + NAME_GAP, my); g.fillText(`×${rr.count}`, side() + G.x.size + TOT_GAP + NAME_GAP, my); });
     cols().forEach((cc, i) => { g.fillStyle = '#9ea39b'; g.fillText(String(cc.count), side() + G.x.at[i] + PAD, top + G.y.size + foot() / 2); rows().forEach((rr, j) => { const v = m.cells.get(`${cc.key}>${rr.key}`); if (!v) return; g.fillStyle = '#1f211f'; g.fillRect(side() + G.x.at[i], top + G.y.at[j], G.x.w[i] - 2, G.y.w[j] - 2); g.fillStyle = '#c9cec6'; g.fillText(v.map((it) => it + 1).join(' · '), side() + G.x.at[i] + NAME_GAP, top + G.y.at[j] + (G.y.w[j] - 2) / 2); }); });
     const out = nx * ny === 1 ? file : file.replace(/(\.png)?$/i, `-${ty + 1}-${tx + 1}.png`);
     await api.fs.writeBase64(out, c.toDataURL('image/png').split(',')[1]);
@@ -657,7 +659,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
                   <div class="gstrip side" style={{ left: `${sl()}px`, top: '0px', width: `${side() - EDGE}px`, height: `${head() + geo().y.size + EDGE}px` }} />
                   <div class="gcorner" style={{ left: `${sl()}px`, top: `${st()}px`, width: `${side() - EDGE}px`, height: `${head() - EDGE}px` }}>
                     <div class="gax" style={{ right: `${NAME_GAP}px`, top: `${(HEAD_NAMES + head() - NAME_GAP) / 2}px`, transform: 'translateY(-50%)' }}>caller →</div>
-                    <div class="gax" style={{ left: `${ROW_NAMES}px`, bottom: '0px' }}>called ↓</div>
+                    <div class="gax" style={{ left: `${BAND_X}px`, bottom: '0px' }}>called ↓</div>
                   </div>
                   <For each={cols()}>{(c, i) => (
                     <>
@@ -669,8 +671,8 @@ export default function GridView(props: { switcher: JSX.Element }) {
                   )}</For>
                   <For each={rows()}>{(r, j) => (
                     <>
-                      <Show when={j() === 0 || rows()[j() - 1].file !== r.file}>{(() => { const last = () => { let k = j(); while (k + 1 < rows().length && rows()[k + 1].file === r.file) k++; return k; }; const fw = () => side() - BAND_X - NAME_GAP; return <><div class="grf" title={r.file} data-bound={lay().fileFit(r.file, fw()) ? undefined : ''} style={{ left: `${sl() + BAND_X}px`, width: `${fw()}px`, top: `${head() + geo().y.at[j()] - lay().fileH}px`, height: `${lay().fileH}px`, '--c': col().get(r.file) }}>{basename(r.file)}</div><div class="grb" title={r.file} style={{ left: `${sl() + BAND_X}px`, width: `${BAND_W}px`, top: `${head() + geo().y.at[j()]}px`, height: `${geo().y.at[last()] + geo().y.w[last()] - geo().y.at[j()] - 2}px`, '--c': col().get(r.file) }} /></>; })()}</Show>
-                      <div class="grh" classList={{ on: curCell().endsWith(`>${r.key}`), pk: pick()?.r === r.key, lv: waysOut() && leaves(r.key), fw: !!mk(r.key)?.fw, dim: !!mk(r.key)?.dim, cadd: !!mk(r.key)?.add, cchg: !!mk(r.key)?.chg, chg: !!mk(r.key)?.edit }} data-bound={lay().sideBound ? '' : undefined} style={{ left: `${sl() + ROW_NAMES}px`, width: `${side() - ROW_NAMES - NAME_GAP}px`, top: `${head() + geo().y.at[j()]}px`, height: `${geo().y.w[j()] - 2}px`, gap: `${NAME_GAP}px` }} title={`${r.name}${mk(r.key)?.fw ? ` · ${mk(r.key)!.fw}` : ''} · ${basename(r.file)}${mk(r.key)?.dim ? ' · called only where its values rule the call out' : ''} · ⇧-click: a route`} onClick={(e) => { if (e.shiftKey) pickRoute(r.key); }}>
+                      <Show when={j() === 0 || rows()[j() - 1].file !== r.file}>{(() => { const last = () => { let k = j(); while (k + 1 < rows().length && rows()[k + 1].file === r.file) k++; return k; }; const gh = () => geo().y.at[last()] + geo().y.w[last()] - geo().y.at[j()] - 2; return <><div class="grf" title={r.file} data-bound={lay().fileFit(r.file, lay().fileCol, gh()) ? undefined : ''} style={{ left: `${sl() + BAND_X}px`, width: `${lay().fileCol}px`, top: `${head() + geo().y.at[j()]}px`, height: `${gh()}px`, '-webkit-line-clamp': String(Math.max(1, Math.floor(gh() / (lay().fileH - EDGE / 2)))), '--c': col().get(r.file) }}>{fileText(r.file)}</div><div class="grb" title={r.file} style={{ left: `${sl() + BAND_X + lay().fileCol}px`, width: `${SIDE_BAND}px`, top: `${head() + geo().y.at[j()]}px`, height: `${gh()}px`, '--c': col().get(r.file) }} /></>; })()}</Show>
+                      <div class="grh" classList={{ on: curCell().endsWith(`>${r.key}`), pk: pick()?.r === r.key, lv: waysOut() && leaves(r.key), fw: !!mk(r.key)?.fw, dim: !!mk(r.key)?.dim, cadd: !!mk(r.key)?.add, cchg: !!mk(r.key)?.chg, chg: !!mk(r.key)?.edit }} data-bound={lay().sideBound ? '' : undefined} style={{ left: `${sl() + lay().rowNames}px`, width: `${side() - lay().rowNames - NAME_GAP}px`, top: `${head() + geo().y.at[j()]}px`, height: `${geo().y.w[j()] - 2}px`, gap: `${NAME_GAP}px` }} title={`${r.name}${mk(r.key)?.fw ? ` · ${mk(r.key)!.fw}` : ''} · ${basename(r.file)}${mk(r.key)?.dim ? ' · called only where its values rule the call out' : ''} · ⇧-click: a route`} onClick={(e) => { if (e.shiftKey) pickRoute(r.key); }}>
                         <span style={{ width: `${lay().fn}px` }}>{fnText(r)}</span><b>{r.name}</b><Show when={recRows().has(r.key)}><em class="gr" title="called again while it is still running">⟲</em></Show><Show when={mk(r.key)?.fw}><em class="gw">{mk(r.key)!.fw}</em></Show>
                       </div>
                     </>
@@ -729,7 +731,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
                     <div class="gtothd" style={{ top: `${footY()}px`, height: `${footCover()}px` }} />
                   </div>
                   <div class="gcorner foot" style={{ left: `${sl()}px`, top: `${footY()}px`, width: `${side() - EDGE}px`, height: `${footCover()}px` }}>
-                    <div class="gax" style={{ right: `${NAME_GAP}px`, bottom: `${NAME_GAP}px` }}>calls it makes →</div>
+                    <div class="gax gfoot" style={{ right: `${NAME_GAP}px`, top: `${lay().mText}px`, height: `${lay().mTextH}px` }}>calls it makes →</div>
                   </div>
                   <div class="gmk" style={{ top: `${footY()}px`, width: `${side() + geo().x.size}px`, height: `${footCover()}px` }}>
                     <For each={cols()}>{(c, i) => <div class="m" classList={{ pk: pick()?.c === c.key }} style={{ left: `${side() + geo().x.at[i()]}px`, width: `${geo().x.w[i()] - 2}px`, height: `${lay().mH}px` }}><i style={{ height: `${Math.max(3, Math.round((c.count / maxCol()) * BAR_H))}px` }} />{c.count}</div>}</For>
