@@ -7,6 +7,7 @@ import { changedItems, notesByItem } from '../lib/runmarks';
 import { move, loopsAt, Move, stepNumbers, most } from '../../shared/flowseq';
 import { buildGrid, GridOrder, GridFn, passesOf } from '../../shared/gridmodel';
 import { stepLinks, StepLinks, StepLink } from '../../shared/gridlinks';
+import { routeAll, segmentsOf, freeSpot, spotsAround, TRACK } from '../../shared/gridroute';
 import { rounded } from '../lib/paths';
 import { textBox, textHeight, styleOf, scrollbarWidth } from '../lib/measure';
 import { routesBetween, frameWords, RouteInfo } from '../../shared/flowboxes';
@@ -17,8 +18,8 @@ import Lane from './Lane';
 import { Skyline } from './Sequence';
 
 const GAP = 4;
-const EDGE = 4, PAD = 4, NAME_GAP = 6, BAND_TOP = 8, BAND_H = 16, BAND_X = 12, TOT_GAP = 8, PX = 12;
-const CROSS = 40, BAR_W = 28, BAR_H = 14, WIDE = 92, TALL = 28, NAME_LINES = 4, OPEN_ROWS = 6, SIDE_SHARE = 0.4, OPEN_SHARE = 0.6, RIGHT = 12;
+const EDGE = 4, PAD = 4, NAME_GAP = 6, BAND_TOP = 8, BAND_H = 16, BAND_X = 12, PX = 12, ROUTE_MIN = 24, ROUTE_MOST = 16;
+const BAR_W = 28, BAR_H = 14, WIDE = 92, TALL = 28, NAME_LINES = 4, OPEN_ROWS = 6, SIDE_SHARE = 0.4, OPEN_SHARE = 0.6, RIGHT = 12;
 const HEAD_NAMES = BAND_TOP + BAND_H + NAME_GAP, SIDE_BAND = 2 * PAD, FILE_MAX = 96;
 const fileText = (f: string) => basename(f).replace(/\.(?=[^.]+$)/, '​.');
 const PAL = ['#a3a8a0', '#8fa98a', '#c9b27a', '#6fa0a0', '#a8929e', '#c08a74', '#7a90c4', '#b07fa4', '#9aa86f', '#6f8fb8'];
@@ -30,112 +31,8 @@ interface Rect { x: number; y: number; w: number; h: number }
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const overlapArea = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 interface Cell { i: number; j: number }
-const DI = [1, 0, -1, 0], DJ = [0, 1, 0, -1];
-
-function markLane(used: Uint8Array, nc: number, cells: Cell[]) {
-  for (let k = 1; k < cells.length; k++) {
-    const p = cells[k - 1], q = cells[k], axis = p.j === q.j ? 0 : 1;
-    const steps = Math.max(Math.abs(q.i - p.i), Math.abs(q.j - p.j));
-    for (let t = 0; t <= steps; t++) { const i = p.i + Math.sign(q.i - p.i) * t, j = p.j + Math.sign(q.j - p.j) * t; used[(j * nc + i) * 2 + axis] = 1; }
-  }
-}
-
-function lane(occ: Uint8Array, used: Uint8Array, nc: number, nr: number, a: Cell, b: Cell): Cell[] | null {
-  const N = nc * nr * 4, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), heap: [number, number][] = [];
-  const push = (c: number, s: number) => { heap.push([c, s]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
-  const pop = () => {
-    const top = heap[0], last = heap.pop()!;
-    if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } }
-    return top;
-  };
-  const free = (i: number, j: number) => i >= 0 && j >= 0 && i < nc && j < nr;
-  const toll = (i: number, j: number) => (occ[j * nc + i] && !(i === b.i && j === b.j) ? CROSS : 0);
-  for (let d = 0; d < 4; d++) { const i = a.i + DI[d], j = a.j + DJ[d]; if (!free(i, j)) continue; const st = (j * nc + i) * 4 + d; dist[st] = 1 + toll(i, j); prev[st] = -2; push(dist[st], st); }
-  while (heap.length) {
-    const [c, st] = pop();
-    if (c > dist[st]) continue;
-    const cell = st >> 2, d = st & 3, i = cell % nc, j = (cell / nc) | 0;
-    if (i === b.i && j === b.j) { const out: Cell[] = []; for (let x = st; x >= 0; x = prev[x]) { const ce = x >> 2; out.push({ i: ce % nc, j: (ce / nc) | 0 }); } out.push(a); return out.reverse(); }
-    for (let e = 0; e < 4; e++) {
-      if (e === (d + 2) % 4) continue;
-      const ni = i + DI[e], nj = j + DJ[e];
-      if (!free(ni, nj)) continue;
-      const ns = (nj * nc + ni) * 4 + e, cost = c + 1 + (e === d ? 0 : 3) + (used[(nj * nc + ni) * 2 + (e % 2)] ? 4 : 0) + toll(ni, nj);
-      if (cost < dist[ns]) { dist[ns] = cost; prev[ns] = st; push(cost, ns); }
-    }
-  }
-  return null;
-}
-
-function laneD(cells: Cell[], rect: (c: Cell) => Rect, k: number, area: Rect): { x: number; y: number }[] {
-  const cs = cells.filter((q, n) => n === 0 || q.i !== cells[n - 1].i || q.j !== cells[n - 1].j);
-  if (cs.length < 2) return [];
-  const A = rect(cs[0]), B = rect(cs[cs.length - 1]), mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-  const n = cs.length, a0 = mid(A), b0 = mid(B);
-  const s = { x: Math.sign(cs[1].i - cs[0].i), y: Math.sign(cs[1].j - cs[0].j) }, e = { x: Math.sign(cs[n - 1].i - cs[n - 2].i), y: Math.sign(cs[n - 1].j - cs[n - 2].j) };
-  if (n === 2 && Math.abs(cs[1].i - cs[0].i) + Math.abs(cs[1].j - cs[0].j) === 1) {
-    if (s.x === 0) {
-      const dx = Math.min(10, A.w / 4), right = Math.max(A.x + A.w, B.x + B.w) + 1 + dx <= area.x + area.w;
-      const ox = right ? Math.max(A.x + A.w, B.x + B.w) + 1 + dx : Math.min(A.x, B.x) - 1 - dx, ax = right ? A.x + A.w + 1 : A.x - 1, bx = right ? B.x + B.w + 2 : B.x - 2;
-      return [{ x: ax, y: a0.y + k }, { x: ox, y: a0.y + k }, { x: ox, y: b0.y }, { x: bx, y: b0.y }];
-    }
-    const dy = Math.min(8, A.h / 3), below = Math.max(A.y + A.h, B.y + B.h) + 1 + dy <= area.y + area.h;
-    const oy = below ? Math.max(A.y + A.h, B.y + B.h) + 1 + dy : Math.min(A.y, B.y) - 1 - dy, ay = below ? A.y + A.h + 1 : A.y - 1, by = below ? B.y + B.h + 2 : B.y - 2;
-    return [{ x: a0.x + k, y: ay }, { x: a0.x + k, y: oy }, { x: b0.x, y: oy }, { x: b0.x, y: by }];
-  }
-  const last = cs[n - 1], onFinal = (q: Cell) => (e.x ? q.j === last.j : q.i === last.i);
-  let t = n - 1;
-  while (t > 0 && onFinal(cs[t - 1])) t--;
-  const kx = (q: number) => (e.y && q >= t ? 0 : k), ky = (q: number) => (e.x && q >= t ? 0 : k);
-  const pts = [{ x: a0.x + s.x * (A.w / 2 + 1) + (s.y ? kx(0) : 0), y: a0.y + s.y * (A.h / 2 + 1) + (s.x ? ky(0) : 0) }];
-  for (let q = 1; q < n - 1; q++) { const c = mid(rect(cs[q])); pts.push({ x: c.x + kx(q), y: c.y + ky(q) }); }
-  pts.push({ x: b0.x - e.x * (B.w / 2 + 2), y: b0.y - e.y * (B.h / 2 + 2) });
-  return pts;
-}
-
 type Pt = { x: number; y: number };
-const TIP = 5, STUB = TIP + 1;
-interface End { b: Rect; sq: Rect; others: Rect[]; boxes: Rect[]; snap: (v: number, across: boolean, toward: number) => number }
-function reach(p: Pt[], at: End): Pt[] {
-  const { b, sq } = at, n = p.length, e = p[n - 1], q = p[n - 2], mx = b.x + b.w / 2, my = b.y + b.h / 2;
-  const across = Math.abs(e.x - q.x) >= Math.abs(e.y - q.y);
-  if (across) {
-    const lo = q.x < e.x ? sq.x : b.x + b.w, hi = q.x < e.x ? b.x : sq.x + sq.w;
-    if (at.others.some((o) => o.x < hi && o.x + o.w > lo && o.y < b.y + b.h && o.y + o.h > b.y)) {
-      const lyOf = (u: boolean) => (u ? Math.min((sq.y + b.y) / 2, b.y - 1 - STUB) : Math.max((b.y + b.h + sq.y + sq.h) / 2, b.y + b.h + 1 + STUB));
-      const runClear = (y: number) => !at.boxes.some((o) => o !== b && o.y - 1 <= y && y <= o.y + o.h + 1 && o.x < Math.max(q.x, mx) && o.x + o.w > Math.min(q.x, mx));
-      const want = q.y <= my, up = runClear(lyOf(want)) || !runClear(lyOf(!want)) ? want : !want, ly = lyOf(up);
-      const r = p[n - 3], bend = !!r && Math.abs(r.x - q.x) < 0.5;
-      const tip = { x: mx, y: up ? b.y - 1 : b.y + b.h + 1 };
-      return bend ? [...p.slice(0, n - 2), { x: q.x, y: ly }, { x: mx, y: ly }, tip] : [...p.slice(0, n - 1), { x: q.x, y: ly }, { x: mx, y: ly }, tip];
-    }
-  }
-  const tip = across ? { x: q.x < e.x ? b.x - 1 : b.x + b.w + 1, y: my } : { x: mx, y: q.y < e.y ? b.y - 1 : b.y + b.h + 1 };
-  const r = p[n - 3], bend = !!r && (across ? Math.abs(r.x - q.x) < 0.5 : Math.abs(r.y - q.y) < 0.5);
-  if (bend) return [...p.slice(0, n - 2), across ? { x: q.x, y: my } : { x: mx, y: q.y }, tip];
-  if (across ? Math.abs(q.y - my) < 0.5 : Math.abs(q.x - mx) < 0.5) return [...p.slice(0, n - 1), tip];
-  const j = at.snap(across ? (q.x + tip.x) / 2 : (q.y + tip.y) / 2, across, across ? tip.x : tip.y);
-  return [...p.slice(0, n - 1), ...(across ? [{ x: j, y: q.y }, { x: j, y: my }] : [{ x: q.x, y: j }, { x: mx, y: j }]), tip];
-}
-function endOn(p: Pt[], at: End): Pt[] {
-  return settle(reach(p, at), at.b);
-}
-function settle(out: Pt[], b: Rect): Pt[] {
-  const t = out[out.length - 1], l = out[out.length - 2];
-  const d = t.y < b.y ? { x: 0, y: 1 } : t.y > b.y + b.h ? { x: 0, y: -1 } : t.x < b.x ? { x: 1, y: 0 } : { x: -1, y: 0 };
-  if (!l || (d.x ? Math.abs(l.y - t.y) < 0.5 && (t.x - l.x) * d.x >= STUB : Math.abs(l.x - t.x) < 0.5 && (t.y - l.y) * d.y >= STUB)) return out;
-  const pre = { x: t.x - d.x * STUB, y: t.y - d.y * STUB }, base = out.slice(0, -1);
-  while (base.length > 1 && (base[base.length - 1].x - pre.x) * d.x + (base[base.length - 1].y - pre.y) * d.y > 0) base.pop();
-  const k = base[base.length - 1], behind = d.x ? (pre.x - k.x) * d.x >= 0 : (pre.y - k.y) * d.y >= 0;
-  const elbow = behind === !!d.x ? { x: k.x, y: pre.y } : { x: pre.x, y: k.y };
-  return [...base, elbow, pre, t];
-}
-function attach(pts: Pt[], from: End | undefined, to: End | undefined): Pt[] {
-  if (pts.length < 2) return pts;
-  let out = to ? endOn(pts, to) : pts;
-  if (from) out = endOn([...out].reverse(), from).reverse();
-  return to && from ? settle(out, to.b) : out;
-}
+const TIP = 5;
 
 export default function GridView(props: { switcher: JSX.Element }) {
   const S = () => seq();
@@ -250,10 +147,10 @@ export default function GridView(props: { switcher: JSX.Element }) {
     const mTextH = textHeight('gmk', 'div.m')('0', 100), mH = BAR_H + mGap + mTextH, footH = mTop + mH + NAME_GAP;
     const stepH = Math.max(textHeight('gstep', 'code')('x', 1000), textHeight('gstep', 'i')('x', 1000), textHeight('gstep', 'small')('x', 1000)) + 2 * PAD;
     const pkGap = parseFloat(styleOf('gcell pk').rowGap) || 0, pkPad = parseFloat(styleOf('gcell pk').paddingTop) || 0;
-    const fileShare = new Map<string, number>(), bandW = textBox('gfb');
+    const fileShare = new Map<string, number>(), bandW = textBox('gfb'), route = Math.max(ROUTE_MIN, 2 * TIP + 2 * PAD + Math.min(ROUTE_MOST, most(cs, (c) => c.count, 0)) * TRACK);
     cs.forEach((c, i) => { if (i && cs[i - 1].file === c.file) return; let k = i; while (k + 1 < cs.length && cs[k + 1].file === c.file) k++; const per = Math.ceil(bandW(basename(c.file)) / (k - i + 1)) + 2; for (let q = i; q <= k; q++) fileShare.set(cs[q].key, per); });
     return {
-      side: Math.min(sideMax, sideNeed), sideBound: sideNeed > sideMax, fileCol, rowNames, mText: mTop + BAR_H + mGap, mTextH, fn, tot, mH, footH, foot: footH + NAME_GAP, stepH, lineH: stepH + pkGap, pkPad,
+      side: Math.min(sideMax, sideNeed), sideBound: sideNeed > sideMax, fileCol, rowNames, mText: mTop + BAR_H + mGap, mTextH, fn, tot, mH, footH, route, foot: footH + route, stepH, lineH: stepH + pkGap, pkPad,
       nameH: textHeight('grh', 'b')('x', 1000), spanH: textHeight('gch', 'span')('ƒ1', 100), lineCH: textHeight('gch', 'b')('x', 1000), fileH: textHeight('grf')('x', 1000) + EDGE / 2,
       count: new Map(cs.map((c) => [c.key, mW(String(c.count)) + EDGE / 2])), fileShare, fileFit: (f: string, w: number, h: number) => textHeight('grf')(fileText(f), w) <= h + 0.5,
     };
@@ -287,8 +184,8 @@ export default function GridView(props: { switcher: JSX.Element }) {
   const colIdx = createMemo(() => new Map(cols().map((c, i) => [c.key, i])));
   const rowIdx = createMemo(() => new Map(rows().map((r, j) => [r.key, j])));
   const rectOf = (i: number, j: number): Rect => ({ x: side() + geo().x.at[i], y: head() + geo().y.at[j], w: geo().x.w[i] - 2, h: geo().y.w[j] - 2 });
-  const totX = () => Math.min(side() + geo().x.size + TOT_GAP, sl() + vw() - tot());
-  const footY = () => Math.min(head() + geo().y.size + NAME_GAP, st() + vh() - foot());
+  const totX = () => Math.min(side() + geo().x.size + lay().route, sl() + vw() - tot());
+  const footY = () => Math.min(head() + geo().y.size + lay().route, st() + vh() - foot());
   const footCover = () => Math.max(lay().footH, st() + vh() - footY());
   const span = (p: Pos, lo: number, hi: number) => {
     let a = 0, b = p.at.length;
@@ -356,81 +253,45 @@ export default function GridView(props: { switcher: JSX.Element }) {
     const at = (item: number): Cell | null => { const k = m.cellOf[item]; if (!k) return null; const p = k.indexOf('>'), i = ci.get(k.slice(0, p)), j = ri.get(k.slice(p + 1)); return i == null || j == null ? null : { i, j }; };
     const sel = at(c.at);
     const rect = (q: Cell) => rectOf(q.i, q.j);
-    const bandsX = geo().x.at.map((a, i) => [side() + a, side() + a + geo().x.w[i] - 2]), bandsY = geo().y.at.map((a, j) => [head() + a, head() + a + geo().y.w[j] - 2]);
-    const snap = (v: number, across: boolean, toward: number) => {
-      const bands = across ? bandsX : bandsY;
-      if (bands.some(([s0, e0]) => v >= s0 && v <= e0)) return v;
-      const near = bands.filter(([s0, e0]) => (toward >= v ? s0 > v : e0 < v)).sort((p, q2) => (toward >= v ? p[0] - q2[0] : q2[1] - p[1]))[0];
-      return near ? (toward >= v ? near[0] + 1 : near[1] - 1) : v;
-    };
-    const endAt = (it: number, q: Cell): End | undefined => {
-      const b = E.get(it);
-      if (!b) return undefined;
-      const sq = rect(q), inside = (r: Rect) => r.x >= sq.x - 0.5 && r.y >= sq.y - 0.5 && r.x + r.w <= sq.x + sq.w + 0.5 && r.y + r.h <= sq.y + sq.h + 0.5;
-      return { b, sq, snap, boxes: [...E.values()], others: [...E.values()].filter((r) => r !== b && inside(r) && !(r.x <= b.x && r.x + r.w >= b.x + b.w)) };
-    };
-    const paths: { d: string; kind: string; title: string }[] = [], labels: (Rect & { text: string; kind: string; full?: string })[] = [], placed: Rect[] = [];
-    const labW = textBox('glab'), area: Rect = { x: side(), y: head(), w: geo().x.size, h: geo().y.size };
-    const within = (t: Rect) => t.x >= area.x && t.y >= area.y && t.x + t.w <= area.x + area.w && t.y + t.h <= area.y + area.h;
-    const lines: Rect[] = [];
-    const covered = (t: Rect) => [...filled, ...placed, ...lines].reduce((n, f) => n + overlapArea(t, f), 0) + (within(t) ? 0 : t.w * t.h - overlapArea(t, area));
-    const label = (nears: Cell[], full: string, kind: string) => {
-      let text = full;
-      if (labW(full) > area.w) { let n = full.length; while (n > 1 && labW(`${full.slice(0, n)}…`) > area.w) n--; text = `${full.slice(0, n)}…`; }
-      const w = labW(text), h = 15, tries: Rect[] = [];
-      for (const near of nears) for (let k = 0; k < 3; k++) {
-        const r = rect(near), my = r.y + (r.h - h) / 2; const dy = k * (h + 3); tries.push({ x: r.x + r.w + 6, y: my - dy, w, h }, { x: r.x - w - 6, y: my - dy, w, h }, { x: r.x, y: r.y - h - 3 - dy, w, h }, { x: r.x, y: r.y + r.h + 3 + dy, w, h }, { x: r.x + r.w - w, y: r.y - h - 3 - dy, w, h }, { x: r.x + r.w - w, y: r.y + r.h + 3 + dy, w, h }, { x: r.x + r.w + 6, y: my + dy, w, h }, { x: r.x - w - 6, y: my + dy, w, h });
-      }
-      const clear = (t: Rect) => !filled.some((f) => overlaps(t, f)) && !placed.some((p) => overlaps(t, p)) && !lines.some((l) => overlaps(t, l));
-      const beyond = side() + geo().x.size + TOT_GAP + tot() + NAME_GAP, room: Rect = { x: beyond, y: area.y, w: vw() - beyond, h: area.h };
-      const aside = nears.map((near) => { const r = rect(near); return { x: beyond, y: r.y + (r.h - h) / 2, w, h }; }).filter((t) => t.x + t.w <= room.x + room.w && t.y >= room.y && t.y + t.h <= room.y + room.h);
-      const ok = tries.find((t) => within(t) && clear(t)) ?? aside.find(clear) ?? tries.reduce((a, b) => (covered(b) < covered(a) ? b : a));
-      placed.push(ok); labels.push({ ...ok, text, kind, full: text === full ? undefined : full });
-    };
+    const paths: { d: string; kind: string; title: string; far: boolean; go: number; tip: Pt; tipText: string }[] = [], labels: (Rect & { text: string; kind: string; full: string })[] = [], notes: { text: string; kind: string; full: string }[] = [];
+    const labW = textBox('glab'), area: Rect = { x: side(), y: head(), w: geo().x.size, h: geo().y.size }, lines: Rect[] = [];
     const titleOf = (l: StepLink) => (l.kind === 'in' ? `where an input came from: ${l.label}` : l.kind === 'out' ? `who reads its result: ${l.label}` : `the call to ${nameAt(l.to)} · step ${l.to + 1}`);
-    const push = (pts: Pt[], l: StepLink, d = '') => {
-      if (!pts.length) return;
-      paths.push({ d: d || rounded(pts), kind: l.kind, title: titleOf(l) });
-      for (let q = 1; q < pts.length; q++) { const p0 = pts[q - 1], p1 = pts[q]; lines.push({ x: Math.min(p0.x, p1.x) - 1.5, y: Math.min(p0.y, p1.y) - 1.5, w: Math.abs(p1.x - p0.x) + 3, h: Math.abs(p1.y - p0.y) + 3 }); }
+    const other = (l: StepLink) => (l.kind === 'in' ? l.from : l.to);
+    const tipOf = (l: StepLink) => `${l.kind === 'in' ? '←' : '→'} step ${other(l) + 1} · ${nameAt(other(l))} · click to go`;
+    const push = (pts: Pt[], l: StepLink) => {
+      if (pts.length < 2) return;
+      paths.push({ d: rounded(pts), kind: l.kind, title: titleOf(l), far: Math.abs(l.to - l.from) !== 1, go: other(l), tip: pts[pts.length - 1], tipText: tipOf(l) });
+      lines.push(...segmentsOf(pts));
     };
+    const box = (n: number, kind: string, full: string, q: Cell, it: number, first: 'left' | 'right' | 'top' | 'bottom') => {
+      const text = String(n + 1), w = labW(text), h = 15, sq = rect(q), spot = freeSpot(spotsAround(sq, E.get(it) ?? sq, w, h, first), [...filled, ...labels, ...lines], area);
+      if (spot) labels.push({ ...spot, text, kind, full }); else notes.push({ text, kind, full });
+    };
+    const edgeCell = (i: number, j: number): Rect => {
+      const x = i < nc ? rectOf(i, 0).x : side() + geo().x.size - 1, w = i < nc ? rectOf(i, 0).w : lay().route;
+      return j < nr ? { x, y: rectOf(0, j).y, w, h: rectOf(0, j).h } : { x, y: head() + geo().y.size - 1, w, h: lay().route };
+    };
+    const grid = { nc: nc + 1, nr: nr + 1, filled: (i: number, j: number) => i < nc && j < nr && occ[j * nc + i] === 1, cell: (i: number, j: number) => (i < nc && j < nr ? rectOf(i, j) : edgeCell(i, j)) };
     if (!sel) {
-      const r0 = R()[S()!.items[c.at]], ec = ci.get(r0.key);
-      const targets: Cell[] = [];
-      if (ec != null) for (const l of L.links) {
-        const b = at(l.to);
-        if (l.kind !== 'call' || !b) continue;
-        targets.push(b);
-        const sq = rect(b), box = E.get(l.to) ?? sq, x0 = side() + geo().x.at[ec] + EDGE / 2, my = box.y + box.h / 2;
-        const end = endAt(l.to, b), pts = [{ x: x0, y: head() + 1 }, { x: x0, y: my }, { x: box.x + box.w / 2, y: my }];
-        push(end ? endOn(pts, end) : pts, l);
-      }
-      if (targets.length) { if (L.calls) label(targets, L.calls, 'call'); for (const d of L.decisions) label(targets, `◆ ${d.text} · :${d.line + 1}`, 'dec'); }
-      return { paths, labels };
+      const ec = ci.get(R()[S()!.items[c.at]].key);
+      if (ec == null) return { paths, labels, notes };
+      const calls = L.links.flatMap((l) => { const b = at(l.to); return l.kind === 'call' && b ? [{ l, b }] : []; });
+      const found = routeAll(grid, calls.map(({ l, b }) => ({ kind: l.kind, from: { i: ec, j: -1, at: rect({ i: ec, j: 0 }) }, to: { ...b, at: E.get(l.to) ?? rect(b) } })));
+      calls.forEach(({ l }, k) => { const r = found[k]; if (r) push(r.pts, l); else notes.push({ text: String(l.to + 1), kind: l.kind, full: `no free path in the grid · ${titleOf(l)}` }); });
+      calls.forEach(({ l, b }) => box(l.to, 'call', `${titleOf(l)}${L.calls ? ` — ${L.calls}` : ''}`, b, l.to, 'left'));
+      return { paths, labels, notes };
     }
-    const used = new Uint8Array(nc * nr * 2), count: Record<string, number> = { in: 0, out: 0, call: 0 }, total: Record<string, number> = { in: 0, out: 0, call: 0 };
-    const todo = L.links.flatMap((l) => { const a = at(l.from), b = at(l.to); if (!a || !b) return []; total[l.kind]++; return [{ l, a, b }]; });
-    const band = Math.min(geo().cw, geo().rh) / 2 - TIP / 2 - 0.5, step = Math.min(3, band / Math.max(1, total.in, total.call, Math.ceil(total.out / 2)));
-    const shift = (kind: string) => { const n = count[kind]++; return kind === 'in' ? -step * (1 + n) : kind === 'call' ? step * (1 + n) : (n % 2 ? -step : step) / 2 * Math.ceil(n / 2); };
-    let callSaid = false;
-    const asks: [Cell[], string, string][] = [], callCells = todo.filter((t) => t.l.kind === 'call').map((t) => t.b);
-    for (const { l, a, b } of todo) {
-      if (a.i === b.i && a.j === b.j) {
-        const A0 = E.get(l.from), B0 = E.get(l.to);
-        if (A0 && B0) {
-          const ax = A0.x + A0.w / 2, bx = B0.x + B0.w / 2, ay = A0.y - 1, by = B0.y - 1, ly = Math.min(A0.y, B0.y) - 1 - 2 * STUB;
-          push([{ x: ax, y: ay }, { x: ax, y: ly }, { x: bx, y: ly }, { x: bx, y: by }], l, `M${ax} ${ay} C${ax} ${ly} ${bx} ${ly} ${bx} ${by}`);
-        }
-      } else {
-        const cells = lane(occ, used, nc, nr, a, b) ?? [a, { i: b.i, j: a.j }, b];
-        markLane(used, nc, cells.filter((q, n) => n === 0 || q.i !== cells[n - 1].i || q.j !== cells[n - 1].j));
-        push(attach(laneD(cells, rect, shift(l.kind), area), endAt(l.from, a), endAt(l.to, b)), l);
-      }
-      if (l.kind === 'call') { if (!callSaid && L.calls) { asks.push([[sel, ...callCells], L.calls, 'call']); callSaid = true; } }
-      else if (l.label) asks.push([l.kind === 'in' ? [a, b] : [b, a], l.label, l.kind]);
-    }
-    for (const [nears, text, kind] of asks) label(nears, text, kind);
-    for (const d of L.decisions) label([sel], `◆ ${d.text} · :${d.line + 1}`, 'dec');
-    return { paths, labels };
+    const todo = L.links.flatMap((l) => { const a = at(l.from), b = at(l.to); return a && b ? [{ l, a, b }] : []; });
+    const routes = routeAll(grid,
+      todo.map(({ l, a, b }) => ({ kind: l.kind, from: { ...a, at: E.get(l.from) ?? rect(a) }, to: { ...b, at: E.get(l.to) ?? rect(b) } })));
+    todo.forEach(({ l }, k) => { const r = routes[k]; if (r) push(r.pts, l); else notes.push({ text: String(other(l) + 1), kind: l.kind, full: `no free path in the grid · ${titleOf(l)}` }); });
+    todo.forEach(({ l, a, b }) => {
+      if (l.kind === 'in') box(l.from, 'in', titleOf(l), a, l.from, 'left');
+      else if (l.kind === 'out') box(l.to, 'out', titleOf(l), b, l.to, 'right');
+      else box(l.to, 'call', `${titleOf(l)}${L.calls ? ` — ${L.calls}` : ''}`, b, l.to, 'left');
+    });
+    for (const d of L.decisions) box(c.at, 'dec', `◆ ${d.text} · :${d.line + 1}`, sel, c.at, 'bottom');
+    return { paths, labels, notes };
   });
   const leaves = (key: string) => { const s = S(); if (!s) return false; const row = s.run.rows.findIndex((r) => r.kind === 'step' && r.key === key); return row >= 0 && earlyExits(s.run, row).length > 0; };
   const maxCell = createMemo(() => { let m = 1; for (const v of model()?.cells.values() ?? []) m = Math.max(m, v.length); return m; });
@@ -543,6 +404,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
   }, onCleanup);
 
   function onKey(e: KeyboardEvent) {
+    if (e.altKey && e.key === 'ArrowLeft' && back()) { e.preventDefault(); goBack(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     setCaption(null);
     const key = e.key, sh = e.shiftKey;
@@ -571,14 +433,14 @@ export default function GridView(props: { switcher: JSX.Element }) {
     const fm = probe.measureText('Mg'), LH = Math.ceil(fm.fontBoundingBoxAscent + fm.fontBoundingBoxDescent);
     const wrap = (t: string, w: number) => { const out: string[] = []; let cur = ''; for (const ch of t) { if (cur && probe.measureText(cur + ch).width > w) { out.push(cur); cur = ch; } else cur += ch; } if (cur) out.push(cur); return out; };
     const names = cols().map((cc, i) => wrap(cc.name, G.x.w[i] - 2 - PAD)), top = Math.max(head(), NAME_GAP + most(names, (l) => l.length, 1) * LH + 2 * NAME_GAP);
-    const W = side() + G.x.size + tot() + RIGHT + TOT_GAP, H = top + G.y.size + foot() + RIGHT, sc = 2, TILE = 16000;
+    const W = side() + G.x.size + tot() + RIGHT + lay().route, H = top + G.y.size + foot() + RIGHT, sc = 2, TILE = 16000;
     const TW = Math.round(W * sc), TH = Math.round(H * sc), nx = Math.ceil(TW / TILE), ny = Math.ceil(TH / TILE), saved: string[] = [];
     for (let ty = 0; ty < ny; ty++) for (let tx = 0; tx < nx; tx++) {
     const c = document.createElement('canvas'); c.width = Math.min(TILE, TW - tx * TILE); c.height = Math.min(TILE, TH - ty * TILE);
     const g = c.getContext('2d')!; g.setTransform(sc, 0, 0, sc, -tx * TILE, -ty * TILE); g.fillStyle = '#171817'; g.fillRect(0, 0, W, H);
     g.font = probe.font; g.textBaseline = 'middle';
     cols().forEach((cc, i) => { g.fillStyle = col().get(cc.file)!; g.fillRect(side() + G.x.at[i], top - NAME_GAP, G.x.w[i] - 2, 2); g.fillStyle = '#9ea39b'; names[i].forEach((ln, k) => g.fillText(ln, side() + G.x.at[i] + PAD, top - 2 * NAME_GAP - (names[i].length - k - 0.5) * LH)); });
-    rows().forEach((rr, j) => { const my = top + G.y.at[j] + (G.y.w[j] - 2) / 2; g.fillStyle = col().get(rr.file)!; g.fillRect(BAND_X + lay().fileCol + SIDE_BAND - 2, top + G.y.at[j], 2, G.y.w[j] - 2); g.fillStyle = '#9ea39b'; g.fillText(rr.name, lay().rowNames + NAME_GAP, my); g.fillText(`×${rr.count}`, side() + G.x.size + TOT_GAP + NAME_GAP, my); });
+    rows().forEach((rr, j) => { const my = top + G.y.at[j] + (G.y.w[j] - 2) / 2; g.fillStyle = col().get(rr.file)!; g.fillRect(BAND_X + lay().fileCol + SIDE_BAND - 2, top + G.y.at[j], 2, G.y.w[j] - 2); g.fillStyle = '#9ea39b'; g.fillText(rr.name, lay().rowNames + NAME_GAP, my); g.fillText(`×${rr.count}`, side() + G.x.size + lay().route + NAME_GAP, my); });
     cols().forEach((cc, i) => { g.fillStyle = '#9ea39b'; g.fillText(String(cc.count), side() + G.x.at[i] + PAD, top + G.y.size + foot() / 2); rows().forEach((rr, j) => { const v = m.cells.get(`${cc.key}>${rr.key}`); if (!v) return; g.fillStyle = '#1f211f'; g.fillRect(side() + G.x.at[i], top + G.y.at[j], G.x.w[i] - 2, G.y.w[j] - 2); g.fillStyle = '#c9cec6'; g.fillText(v.map((it) => it + 1).join(' · '), side() + G.x.at[i] + NAME_GAP, top + G.y.at[j] + (G.y.w[j] - 2) / 2); }); });
     const out = nx * ny === 1 ? file : file.replace(/(\.png)?$/i, `-${ty + 1}-${tx + 1}.png`);
     await api.fs.writeBase64(out, c.toDataURL('image/png').split(',')[1]);
@@ -588,6 +450,11 @@ export default function GridView(props: { switcher: JSX.Element }) {
   }
 
   const go = (it: number) => { stop(); setCaption(null); report(stepMove({ jump: it })); canvas.focus(); };
+  const [back, setBack] = createSignal<{ at: number; from: number } | null>(null);
+  const [tip, setTip] = createSignal<{ x: number; y: number; text: string } | null>(null);
+  const follow = (it: number) => { const from = curAt(); go(it); setBack({ at: it, from }); };
+  const goBack = () => { const b = back(); if (!b) return; setBack(null); go(b.from); };
+  createEffect(on(curAt, (a) => { const b = back(); if (b && a !== b.at) setBack(null); }, { defer: true }));
   const choose = (c: string, r: string) => {
     const p = pick();
     if (p && p.c === c && p.r === r) { setPick(null); canvas.focus(); return; }
@@ -607,6 +474,7 @@ export default function GridView(props: { switcher: JSX.Element }) {
         <div class="gview" classList={{ heat: heat(), focus: focus(), waysout: waysOut(), routed: !!route(), following: !!followed() }} style={{ '--sky-h': `${skyH()}px` }} onPointerDown={() => setCaption(null)} ref={canvas} tabindex="0" role="application" aria-label="the run as a grid: who calls whom" onKeyDown={onKey}>
           <Lane class="gtop">
             <Show when={header()} fallback={<span>{status()}</span>}><span class="ghd" title={header()}><i class="selmk" />{header()}</span></Show>
+            <Show when={back()}>{(b) => <button class="gback" title="back (Alt+←)" onClick={goBack}>↩ back to step {b().from + 1} · {nameAt(b().from)}</button>}</Show>
             <Show when={analysisNote()}>{(a) => <span class="seqchg warn" title={a().full}>{a().text}</span>}</Show>
             <Show when={entryUses()}>{(u) => <span class="seqchg" title={`${u().name} uses ${u().names}: short helpers, folded into its step`}>{u().name} uses {u().names}</span>}</Show>
             <LoadBar />
@@ -650,11 +518,13 @@ export default function GridView(props: { switcher: JSX.Element }) {
             <i class="ka in">⟵</i><span>where an input came from</span>
             <i class="ka out">⟶</i><span>who reads its result</span>
             <i class="ka call">⟶</i><span>the calls it makes</span>
+            <span class="kdash">┄</span><span>further than one step away</span>
+            <Show when={drawn()?.notes.length}><span class="lsep" /><span>not placed:</span><For each={drawn()!.notes}>{(n) => <span class={`glab ${n.kind} inl`} title={n.full}>{n.text}</span>}</For></Show>
           </Lane>
           <div class="gscroll" style={{ 'padding-bottom': `${skyH()}px` }} ref={scroller} onScroll={() => { setSl(scroller.scrollLeft); setSt(scroller.scrollTop); }} onMouseLeave={() => setHover(null)}>
             <Show when={model()} fallback={<div class="empty">{waitingText()}</div>}>
               <Show when={!model()!.cells.size}><div class="empty">{S() ? `${short(S()!.run.rows[S()!.items[0]].name)} calls no other project function as a step of its own${entryUses() ? ` · it uses ${entryUses()!.names}, short helpers folded into its step` : ''}` : ''}</div></Show>
-                <div class="gsz" style={{ width: `${side() + geo().x.size + tot() + 12}px`, height: `${head() + geo().y.size + foot() + 8}px` }}>
+                <div class="gsz" style={{ width: `${side() + geo().x.size + lay().route + tot() + 4}px`, height: `${head() + geo().y.size + foot() + 8}px` }}>
                   <div class="gstrip top" style={{ left: '0px', top: `${st()}px`, width: `${side() + geo().x.size + 8}px`, height: `${head() - EDGE}px` }} />
                   <div class="gstrip side" style={{ left: `${sl()}px`, top: '0px', width: `${side() - EDGE}px`, height: `${head() + geo().y.size + EDGE}px` }} />
                   <div class="gcorner" style={{ left: `${sl()}px`, top: `${st()}px`, width: `${side() - EDGE}px`, height: `${head() - EDGE}px` }}>
@@ -719,11 +589,12 @@ export default function GridView(props: { switcher: JSX.Element }) {
                           <marker id="glk-out" markerUnits="userSpaceOnUse" viewBox={`0 0 ${TIP} 4`} refX={TIP} refY="2" markerWidth={TIP} markerHeight="4" orient="auto"><path d={`M0 0 L${TIP} 2 L0 4 z`} style={{ fill: 'var(--grid-out)' }} /></marker>
                           <marker id="glk-call" markerUnits="userSpaceOnUse" viewBox={`0 0 ${TIP} 4`} refX={TIP} refY="2" markerWidth={TIP} markerHeight="4" orient="auto"><path d={`M0 0 L${TIP} 2 L0 4 z`} style={{ fill: 'var(--grid-call)' }} /></marker>
                         </defs>
-                        <For each={dr().paths}>{(p) => <><path class="hit" d={p.d}><title>{p.title}</title></path><path class={`ln ${p.kind}`} d={p.d} marker-end={`url(#glk-${p.kind})`}><title>{p.title}</title></path></>}</For>
+                        <For each={dr().paths}>{(p) => <><path class="hit" d={p.d} onMouseEnter={() => setTip({ x: p.tip.x + 8, y: p.tip.y + 6, text: p.tipText })} onMouseLeave={() => setTip(null)} onClick={() => { setTip(null); follow(p.go); }}><title>{p.title}</title></path><path class={`ln ${p.kind}`} classList={{ far: p.far }} d={p.d} marker-end={`url(#glk-${p.kind})`}><title>{p.title}</title></path></>}</For>
                       </svg>
-                      <For each={dr().labels}>{(l) => <div class={`glab ${l.kind}`} title={l.full} style={{ left: `${l.x}px`, top: `${l.y}px`, 'pointer-events': l.full ? 'auto' : undefined }}>{l.text}</div>}</For>
+                      <For each={dr().labels}>{(l) => <div class={`glab ${l.kind}`} style={{ left: `${l.x}px`, top: `${l.y}px` }} onMouseEnter={() => setTip({ x: l.x, y: l.y + l.h + 4, text: l.full })} onMouseLeave={() => setTip(null)}>{l.text}</div>}</For>
                     </>
                   )}</Show>
+                  <Show when={tip()}>{(t) => <div class="gtip" style={{ left: `${t().x}px`, top: `${t().y}px` }}>{t().text}</div>}</Show>
                   <Show when={shownTag()}>{(t) => <div class="gtag" classList={{ out: t().out }} style={{ left: `${t().x}px`, top: `${t().y}px`, width: `${t().w}px` }}>{t().text}</div>}</Show>
                   <div class="gtot" style={{ left: `${totX()}px`, top: '0px', width: `${tot() - 2}px`, height: `${head() + geo().y.size + foot() + 8}px` }}>
                     <div class="gtothd" style={{ top: `${st()}px`, height: `${head() - EDGE}px` }}><div class="gax w2" style={{ left: `${NAME_GAP}px`, bottom: `${NAME_GAP - EDGE}px` }}>times called</div></div>

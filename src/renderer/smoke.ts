@@ -292,6 +292,7 @@ export async function runSmoke() {
     report.flowRipple = [...document.querySelectorAll('.gview .grh.chg b, .gview .gch.chg b')].map(headText);
     report.flowChanged = [...changed()].map((i) => { const r = seq()!.run.rows[i]; return `${r.name} ${r.file.split('/').pop()}:${r.start}+${r.lines}`; });
     report.gridCollisions = auditGrid();
+    report.gridTracksEntry = trackStats();
     {
       const rects = (sel: string) => ([...document.querySelectorAll(sel)] as HTMLElement[]).filter((e) => (e.textContent ?? '').trim()).map((e) => e.getBoundingClientRect());
       const spread = (xs: number[]) => (xs.length ? Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10 : null);
@@ -334,6 +335,31 @@ export async function runSmoke() {
       await sleep(500);
       const stillOpen = !!document.querySelector('.gview .gcell.pk');
       report.gridStepClose = { open: stillOpen, now: Number(document.querySelector('.sprev .pstep b')?.textContent ?? 0) };
+      {
+        await sleep(300);
+        const squares = ([...document.querySelectorAll('.gview .gcell.has')] as HTMLElement[]).map((e) => e.getBoundingClientRect());
+        const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        const labs = ([...document.querySelectorAll('.gview .glab:not(.inl)')] as HTMLElement[]).map((e) => e.getBoundingClientRect());
+        const svg = document.querySelector('.gview svg.glinks') as SVGSVGElement | null, sr = svg?.getBoundingClientRect();
+        const ends = ([...document.querySelectorAll('.gview svg.glinks path.ln')] as SVGPathElement[]).map((p) => {
+          const q = p.getPointAtLength(p.getTotalLength()), x = (sr?.left ?? 0) + q.x, y = (sr?.top ?? 0) + q.y, kind = p.classList[1];
+          const on = squares.find((s) => (Math.abs(x - (s.left - 1)) < 0.75 || Math.abs(x - (s.right + 1)) < 0.75) && y > s.top && y < s.bottom);
+          const side = !on ? 'other' : Math.abs(x - (on.left - 1)) < 0.75 ? 'left' : 'right';
+          return { kind, side };
+        });
+        const stepNow = () => Number(/Step (\d+)/.exec(document.querySelector('.ghd')?.textContent ?? '')?.[1] ?? 0);
+        const from = stepNow(), h = document.querySelector('.gview svg.glinks path.hit') as SVGPathElement | null;
+        h?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(500);
+        const went = stepNow(), hook = !!document.querySelector('.gtop .gback');
+        (document.querySelector('.gtop .gback') as HTMLElement | null)?.click(); await sleep(500);
+        report.gridArrows = {
+          step: from, arrows: ends.length, labels: labs.length, labelsOnSquares: labs.filter((l) => squares.some((s) => hit(l, s))).length,
+          inEndsLeft: ends.filter((e) => e.kind !== 'call' && e.side === 'left').length, inOther: ends.filter((e) => e.kind !== 'call' && e.side !== 'left').length,
+          callEndsRight: ends.filter((e) => e.kind === 'call' && e.side === 'right').length, callOther: ends.filter((e) => e.kind === 'call' && e.side !== 'right').length,
+          notPlaced: document.querySelectorAll('.gview .glab.inl').length, follow: { from, went, hook, back: stepNow() }, tracks: trackStats(),
+        };
+        await shot('7b-grid-arrows');
+      }
       if (stillOpen) (document.querySelector('.gview') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await sleep(300);
     }
@@ -1584,6 +1610,37 @@ async function openGrid() {
   return seq()!;
 }
 
+function trackStats() {
+  const segs: { a: number; v: boolean; at: number; lo: number; hi: number }[] = [];
+  ([...document.querySelectorAll('.gview svg.glinks path.ln')] as SVGPathElement[]).forEach((p, a) => {
+    const cmds = (p.getAttribute('d') ?? '').match(/[MLQ][^MLQ]*/g) ?? [];
+    const pts = cmds.map((t) => { const v = t.slice(1).trim().split(/\s+/).map(Number); return v.slice(-2); });
+    for (let k = 2; k < pts.length - 1; k++) {
+      const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+      if (Math.abs(x0 - x1) < 0.01 && Math.abs(y0 - y1) > 0.5) segs.push({ a, v: true, at: x0, lo: Math.min(y0, y1), hi: Math.max(y0, y1) });
+      else if (Math.abs(y0 - y1) < 0.01 && Math.abs(x0 - x1) > 0.5) segs.push({ a, v: false, at: y0, lo: Math.min(x0, x1), hi: Math.max(x0, x1) });
+    }
+  });
+  let shared = 0, minGap = Infinity;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const s0 = segs[i], s1 = segs[j];
+    if (s0.a === s1.a || s0.v !== s1.v || s0.lo >= s1.hi - 0.5 || s1.lo >= s0.hi - 0.5) continue;
+    const d = Math.abs(s0.at - s1.at);
+    if (d < 0.01) shared++; else minGap = Math.min(minGap, d);
+  }
+  return { arrows: new Set(segs.map((x) => x.a)).size, shared, minGap: minGap === Infinity ? null : Math.round(minGap * 100) / 100 };
+}
+
+function endFit(x: number, y: number, squares: DOMRect[], boxes: DOMRect[]) {
+  let sq: DOMRect | null = null, d = Infinity;
+  for (const s of squares) { const dd = Math.hypot(Math.max(s.left - x, 0, x - s.right), Math.max(s.top - y, 0, y - s.bottom)); if (dd < d) { d = dd; sq = s; } }
+  if (!sq) return { away: Infinity, off: Infinity, side: '' };
+  const q = sq, side = x < q.left || x > q.right ? 'side' : 'top or bottom';
+  const own = boxes.filter((b) => b.left >= q.left - 0.5 && b.right <= q.right + 0.5 && b.top >= q.top - 0.5 && b.bottom <= q.bottom + 0.5);
+  const off = own.length ? Math.min(...own.map((b) => (side === 'side' ? Math.abs(y - (b.top + b.height / 2)) : Math.abs(x - (b.left + b.width / 2))))) : Infinity;
+  return { away: Math.abs(d - 1), off, side };
+}
+
 async function arrowsCheck(report: Record<string, unknown>) {
   const TOL = 3, CAP = 200;
   const nextFrames = (n: number) => new Promise<void>((r) => { const f = (k: number) => (k ? requestAnimationFrame(() => f(k - 1)) : r()); f(n); });
@@ -1602,25 +1659,20 @@ async function arrowsCheck(report: Record<string, unknown>) {
       if (!svg) continue;
       const o = svg.getBoundingClientRect();
       const boxes = [...document.querySelectorAll('.gview .gcell.has i, .gview .gcell.has .dots, .gview .gcell.pk .gstep')].map((e) => e.getBoundingClientRect());
+      const squares = [...document.querySelectorAll('.gview .gcell.has')].map((e) => e.getBoundingClientRect());
       for (const p of [...svg.querySelectorAll('path.ln')] as SVGPathElement[]) {
-        const len = p.getTotalLength(), e = p.getPointAtLength(len), q = p.getPointAtLength(Math.max(0, len - 3));
-        const x = o.left + e.x, y = o.top + e.y, across = Math.abs(e.x - q.x) >= Math.abs(e.y - q.y);
-        let best = Infinity, mid = Infinity;
-        for (const b of boxes) {
-          const dx = Math.max(b.left - x, 0, x - b.right), dy = Math.max(b.top - y, 0, y - b.bottom), d = Math.hypot(dx, dy);
-          if (d < best) { best = d; mid = across ? Math.abs(y - (b.top + b.height / 2)) : Math.abs(x - (b.left + b.width / 2)); }
-        }
+        const e = p.getPointAtLength(p.getTotalLength()), f = endFit(o.left + e.x, o.top + e.y, squares, boxes);
         arrows++;
-        worstFar = Math.max(worstFar, best); worstOff = Math.max(worstOff, mid);
-        if (best > TOL) far.push(`step ${it + 1}: a ${p.classList[1]} arrow ends ${Math.round(best)} px from the nearest numbered box`);
-        if (mid > TOL) off.push(`step ${it + 1}: a ${p.classList[1]} arrow ends ${Math.round(mid)} px off its box's middle`);
+        worstFar = Math.max(worstFar, f.away); worstOff = Math.max(worstOff, f.off);
+        if (f.away > TOL) far.push(`step ${it + 1}: a ${p.classList[1]} arrow ends ${Math.round(f.away)} px from 1 px outside its square`);
+        if (f.off > TOL) off.push(`step ${it + 1}: a ${p.classList[1]} arrow ends ${Math.round(f.off)} px off its step's middle`);
       }
     }
     stepMove({ jump: 0 });
     await nextFrames(3);
     const mainCalls = s.run.rows.filter((r) => r.caller === s.items[0]).length;
     const mainArrows = document.querySelectorAll('.gview svg.glinks path.ln').length;
-    report.arrows = { stepsWalked: N, arrows, endsAwayFromBox: far.length, endsOffMiddle: off.length, worstAwayPx: Math.round(worstFar), worstOffMiddlePx: Math.round(worstOff), firstAway: far.slice(0, 5), firstOff: off.slice(0, 5) };
+    report.arrows = { stepsWalked: N, arrows, endsAwayFromSquare: far.length, endsOffMiddle: off.length, worstAwayPx: Math.round(worstFar), worstOffMiddlePx: Math.round(worstOff), firstAway: far.slice(0, 5), firstOff: off.slice(0, 5) };
     report.entry = { calls: mainCalls, arrows: mainArrows };
     await shot('arrows-step-1');
     if (N > 1) { stepMove({ jump: 1 }); await nextFrames(3); await shot('arrows-step-2'); }
@@ -1682,16 +1734,14 @@ async function rulesCheck(report: Record<string, unknown>, scenario: string) {
       if (svg && paths.length) {
         const o = svg.getBoundingClientRect();
         const boxEls = [...document.querySelectorAll('.gview .gcell.has i, .gview .gcell.has .dots b, .gview .gcell.has .dots, .gview .gcell.pk .gstep')] as HTMLElement[], boxes = boxEls.map((e) => e.getBoundingClientRect());
+        const squares = [...document.querySelectorAll('.gview .gcell.has')].map((e) => e.getBoundingClientRect());
         for (const p of paths) {
           if (!p.querySelector('title') && !p.closest('[title]')) note('an arrow without a hover (rule 8)', it, p.classList[1]);
-          const len = p.getTotalLength(), e = p.getPointAtLength(len), q = p.getPointAtLength(Math.max(0, len - 3));
-          const x = o.left + e.x, y = o.top + e.y, across = Math.abs(e.x - q.x) >= Math.abs(e.y - q.y);
+          const e = p.getPointAtLength(p.getTotalLength()), x = o.left + e.x, y = o.top + e.y;
           if (x < pane.left - pane.width || x > pane.right + pane.width || y < pane.top - pane.height || y > pane.bottom + pane.height) { note('an arrow end beyond the built squares (not checked)', it, p.classList[1]); continue; }
-          let best = Infinity, mid = Infinity;
-          let near = -1;
-          boxes.forEach((b, n) => { const d = Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)), area = b.width * b.height, held = near >= 0 && best <= 1 && d <= 1; if (held ? area < boxes[near].width * boxes[near].height : d < best) { best = d; near = n; mid = across ? Math.abs(y - (b.top + b.height / 2)) : Math.abs(x - (b.left + b.width / 2)); } });
-          if (best > 1) note('an arrow ends away from its box (rule 2)', it, `${p.classList[1]} ${Math.round(best)} px`);
-          else if (mid > 1) note('an arrow ends off its box\'s middle (rule 2)', it, `${p.classList[1]} ${Math.round(mid)} px at "${words(boxEls[near]) || boxEls[near]?.tagName}" ${across ? 'from the side' : 'from above or below'} · end ${Math.round(e.x)},${Math.round(e.y)} · box ${Math.round(boxes[near].left - o.left)},${Math.round(boxes[near].top - o.top)} ${Math.round(boxes[near].width)}×${Math.round(boxes[near].height)} · path ${p.getAttribute('d')}`);
+          const f = endFit(x, y, squares, boxes);
+          if (f.away > 0.5) note('an arrow ends away from its square (rule 2)', it, `${p.classList[1]} ${Math.round(f.away * 10) / 10} px from 1 px outside · end ${Math.round(e.x)},${Math.round(e.y)}`);
+          else if (f.off > 1) note('an arrow ends off its step\'s middle (rule 2)', it, `${p.classList[1]} ${Math.round(f.off * 10) / 10} px from the ${f.side} · end ${Math.round(e.x)},${Math.round(e.y)} · path ${p.getAttribute('d')}`);
         }
       }
       const labs = ([...document.querySelectorAll('.gview .glab')] as HTMLElement[]).map((e) => ({ e, r: e.getBoundingClientRect() })).filter((x) => visible(x.r));
