@@ -1,17 +1,17 @@
-<img src="assets/icon/skycodex-1024.png" width="112" alt="SkyCodeX icon">
+<img src="assets/icon/trailmakyrx-1024.png" width="112" alt="TrailmakyrX icon">
 
-# SkyCodeX
+# TrailmakyrX
 
-**See how your C and C++ program actually runs.** Other editors show you files and symbols. SkyCodeX opens a project and draws the program's run: from `main` down through every call, in the order it happens, for codebases of any size. It runs fully offline, from one folder, with nothing to install.
+**See how your C and C++ program actually runs.** Other editors show you files and symbols. TrailmakyrX opens a project and draws the program's run: from `main` down through every call, in the order it happens, for codebases of any size. It runs fully offline, from one folder, with nothing to install.
 
 Copyright (c) 2026 Jatin Aggarwal. See [LICENSE](LICENSE). (Formerly called Lithograph.)
 
 ---
 
-## What only SkyCodeX does
+## What only TrailmakyrX does
 
 **1. The flow of the whole program, not just the file you're in**
-- Pick a program (SkyCodeX finds every `main` and suggests the likely one) and see its run two ways, switched with **Tab**:
+- Pick a program (TrailmakyrX finds every `main` and suggests the likely one) and see its run two ways, switched with **Tab**:
   - **Metro:** the run as a metro line, one station per call in execution order, a colour per file. Each row says who calls what, as written, where the result goes, and what the analyses note. Step through calls, returns and loop passes with the keyboard.
   - **Grid:** who calls whom. Called functions down the side, callers across the top, grouped by file; each square holds the steps where that call happens, with the totals always in sight. Click a square to open it in place.
 - Beside both, the step's code with the calls it makes outlined: click one to go to that step. A card below holds everything about the step: how often it's called and from where, what it passes and gets back, its loops, ways out and effects.
@@ -32,7 +32,7 @@ Each result is marked *proved*, *possible* or *can't tell*. Nothing is guessed.
 - **What a change does:** compare your files, or any commit, with an older commit. Added steps show in green, removed ones in faded red, with a one-line summary.
 
 **4. Fixes that are checked before you see them**
-- Under each C/C++ error, SkyCodeX offers only fixes a second, hidden clangd has confirmed: with the fix in, the error is gone and no new one appears.
+- Under each C/C++ error, TrailmakyrX offers only fixes a second, hidden clangd has confirmed: with the fix in, the error is gone and no new one appears.
 - Each fix is one edit (a bracket, `;`, `std::`, an `#include`, `*` or `&`). Casts are never suggested.
 - Nothing changes until you click ✓.
 
@@ -57,26 +57,26 @@ Each result is marked *proved*, *possible* or *can't tell*. Nothing is guessed.
 
 ## Download and start
 
-Get the file for your system from [Releases](https://github.com/jay-core/SkyCodeX/releases):
+Get the file for your system from [Releases](https://github.com/jay-core/TrailmakyrX/releases):
 
 | System | File |
 |---|---|
-| macOS 13+, Apple silicon | `SkyCodeX-1.2.1-mac-arm64.zip` from [1.2.1](https://github.com/jay-core/SkyCodeX/releases/tag/v1.2.1) |
-| Linux x64 (Ubuntu 22.04 or newer) | `SkyCodeX-1.2.1-linux-x64.tar.gz` from [1.2.1](https://github.com/jay-core/SkyCodeX/releases/tag/v1.2.1) |
-| Windows 10/11, x64 | `SkyCodeX-1.2.1-win-x64.zip` from [1.2.1](https://github.com/jay-core/SkyCodeX/releases/tag/v1.2.1) |
+| macOS 13+, Apple silicon | `TrailmakyrX-1.2.2-mac-arm64.zip` from [1.2.2](https://github.com/jay-core/TrailmakyrX/releases/tag/v1.2.2) |
+| Linux x64 (Ubuntu 22.04 or newer) | `TrailmakyrX-1.2.2-linux-x64.tar.gz` from [1.2.2](https://github.com/jay-core/TrailmakyrX/releases/tag/v1.2.2) |
+| Windows 10/11, x64 | `TrailmakyrX-1.2.2-win-x64.zip` from [1.2.2](https://github.com/jay-core/TrailmakyrX/releases/tag/v1.2.2) |
 
-What changed in 1.2.1: [docs/RELEASE-1.2.1.md](docs/RELEASE-1.2.1.md). In 1.2, and what is still open: [docs/RELEASE-1.2.md](docs/RELEASE-1.2.md).
+1.2.2 is the first release under the name TrailmakyrX (earlier releases were called SkyCodeX); a SkyCodeX data folder in the system app-data folder is moved to the new name on first start. What changed in 1.2.1: [docs/RELEASE-1.2.1.md](docs/RELEASE-1.2.1.md). In 1.2, and what is still open: [docs/RELEASE-1.2.md](docs/RELEASE-1.2.md).
 
 Unpack it and put the folder anywhere: a projects folder or a USB drive.
 
-- **macOS:** open `SkyCodeX.app`. The first time, macOS may block it because it isn't signed with a paid certificate. Go to *System Settings → Privacy & Security → Open Anyway*, or right-click the app and choose *Open*. Don't run it from Downloads while it's still quarantined. For the C/C++ standard headers, run `xcode-select --install`.
-- **Windows:** open `SkyCodeX.exe`. If SmartScreen warns, choose *More info → Run anyway*. For the standard headers, install the llvm-mingw pack from the compiler window, or use Visual Studio's.
-- **Linux:** run `./skycodex`. If it stops with a "SUID sandbox helper" message (Ubuntu 24.04+), run `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox` once, or start it with `./skycodex --no-sandbox`. For the standard headers, install `build-essential` or your distribution's equivalent.
+- **macOS:** open `TrailmakyrX.app`. The first time, macOS may block it because it isn't signed with a paid certificate. Go to *System Settings → Privacy & Security → Open Anyway*, or right-click the app and choose *Open*. Don't run it from Downloads while it's still quarantined. For the C/C++ standard headers, run `xcode-select --install`.
+- **Windows:** open `TrailmakyrX.exe`. If SmartScreen warns, choose *More info → Run anyway*. For the standard headers, install the llvm-mingw pack from the compiler window, or use Visual Studio's.
+- **Linux:** run `./trailmakyrx`. If it stops with a "SUID sandbox helper" message (Ubuntu 24.04+), run `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox` once, or start it with `./trailmakyrx --no-sandbox`. For the standard headers, install `build-essential` or your distribution's equivalent.
 
 ## Using it
 
-1. **Open a folder.** When no folder is open, the start window shows your five most recent folders (press 1–5) and **Open a folder**. The folder doesn't need to be built: without a `compile_commands.json`, SkyCodeX writes one into its own data folder, never into your project.
-2. **Pick a program** from the list, or let SkyCodeX open the likely one. Backspace goes back to the list.
+1. **Open a folder.** When no folder is open, the start window shows your five most recent folders (press 1–5) and **Open a folder**. The folder doesn't need to be built: without a `compile_commands.json`, TrailmakyrX writes one into its own data folder, never into your project.
+2. **Pick a program** from the list, or let TrailmakyrX open the likely one. Backspace goes back to the list.
 3. **Read the run.** **Tab** switches metro and grid, **Space** plays, and the step buttons (or the keyboard) move one call at a time.
 
 | Key | Does |
@@ -113,7 +113,7 @@ npm start
 ### Making a release
 
 ```bash
-npm run package    # builds and packs release/SkyCodeX-<version>-<os>-<arch> for this system
+npm run package    # builds and packs release/TrailmakyrX-<version>-<os>-<arch> for this system
 ```
 
 - **macOS:** built on a Mac, signed ad hoc, zipped.
@@ -131,10 +131,10 @@ npm run package    # builds and packs release/SkyCodeX-<version>-<os>-<arch> for
 
 ## Licence
 
-The SkyCodeX License: MIT, with three conditions that come first.
+The TrailmakyrX License: MIT, with three conditions that come first.
 
-- **No selling** SkyCodeX, or paid products based on it. Using it for paid work is fine.
-- **Credit:** copies show *Based on SkyCodeX by Jatin Aggarwal*, and changed versions say they're changed.
+- **No selling** TrailmakyrX, or paid products based on it. Using it for paid work is fine.
+- **Credit:** copies show *Based on TrailmakyrX by Jatin Aggarwal*, and changed versions say they're changed.
 - **Name:** changed versions use another name.
 
-SkyCodeX is source-available, not open source. Bundled third-party parts keep their own licences ([THIRD_PARTY.md](THIRD_PARTY.md)).
+TrailmakyrX is source-available, not open source. Bundled third-party parts keep their own licences ([THIRD_PARTY.md](THIRD_PARTY.md)).

@@ -1,4 +1,4 @@
-# SkyCodeX UI: plan for a generic, clean, non-overlapping and clear interface
+# TrailmakyrX UI: plan for a generic, clean, non-overlapping and clear interface
 
 Proposed 2026-11-13, for the user's approval. Nothing in it is built. It extends
 [UI-GENERALIZATION.md](UI-GENERALIZATION.md), which holds the root causes and the general rules.

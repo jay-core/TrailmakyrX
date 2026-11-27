@@ -16,7 +16,13 @@ export interface Release { kind: PackKind; name: string; version: string; asset:
 export interface InstallSteps { check?: (root: string) => boolean; prepare?: (root: string, onProgress: (p: Progress) => void, signal: AbortSignal) => Promise<string | void>; bin?: string; program?: string }
 export type Progress = { phase: 'download' | 'verify' | 'unpack' | 'done' | 'failed' | 'cancelled'; done: number; total: number; note?: string };
 
-export const MANIFEST = 'skycodex-pack.json';
+export const MANIFEST = 'trailmakyrx-pack.json';
+const OLD_MANIFEST = 'skycodex-pack.json';
+
+export function manifestIn(packDir: string): string | null {
+  for (const name of [MANIFEST, OLD_MANIFEST]) { const f = path.join(packDir, name); if (fs.existsSync(f)) return f; }
+  return null;
+}
 
 export function resolvePacksDir(besideApp: string, dataDir: string): { dir: string; note?: string } {
   const want = path.join(besideApp, 'language_packs');
@@ -35,8 +41,8 @@ export function readPacks(dir: string): { packs: PackManifest[]; unreadable: str
   const packs: PackManifest[] = [], unreadable: string[] = [];
   for (const d of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (d.startsWith('.')) continue;
-    const file = path.join(dir, d, MANIFEST);
-    if (!fs.existsSync(file)) continue;
+    const file = manifestIn(path.join(dir, d));
+    if (!file) continue;
     try {
       const m = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (m && typeof m.id === 'string' && typeof m.kind === 'string' && typeof m.version === 'string' && typeof m.name === 'string') packs.push({ bin: 'bin', ...m });
@@ -85,7 +91,7 @@ export async function availableReleases(kind: PackKind, platform = process.platf
   if (!src) return [];
   const hit = cache.get(src.repo);
   if (hit && Date.now() - hit.at < 600_000) return hit.list;
-  const res = await fetch(`https://api.github.com/repos/${src.repo}/releases?per_page=100`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'SkyCodeX' } });
+  const res = await fetch(`https://api.github.com/repos/${src.repo}/releases?per_page=100`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TrailmakyrX' } });
   if (!res.ok) throw new Error(res.status === 403 ? 'GitHub is limiting requests right now — try again in a while' : `GitHub answered ${res.status}`);
   const list: Release[] = [];
   for (const r of (await res.json()) as any[]) {
@@ -110,7 +116,7 @@ export function freeBytes(dir: string): number {
 const insideDir = (dir: string, p: string) => { const r = path.resolve(p), d = path.resolve(dir); return r.startsWith(d + path.sep); };
 
 async function download(url: string, to: string, total: number, onProgress: (p: Progress) => void, signal: AbortSignal, algo: 'sha256' | 'sha512' = 'sha256'): Promise<string> {
-  const res = await fetch(url, { signal, headers: { 'User-Agent': 'SkyCodeX' } });
+  const res = await fetch(url, { signal, headers: { 'User-Agent': 'TrailmakyrX' } });
   if (!res.ok || !res.body) throw new Error(`download failed (${res.status})`);
   const hash = crypto.createHash(algo), out = fs.createWriteStream(to);
   let failed: Error | null = null;
@@ -152,7 +158,7 @@ function duSync(dir: string): number {
 export async function installRelease(rel: Release, dir: string, onProgress: (p: Progress) => void, signal: AbortSignal, steps: InstallSteps = {}): Promise<PackManifest> {
   const final = path.join(dir, rel.id);
   if (!insideDir(dir, final)) throw new Error('bad pack name');
-  if (fs.existsSync(path.join(final, MANIFEST))) throw new Error(`${rel.id} is already installed`);
+  if (manifestIn(final)) throw new Error(`${rel.id} is already installed`);
   const need = rel.size + expectedBytes(rel);
   if (freeBytes(dir) < need) throw new Error(`not enough free space: about ${need >= 1e9 ? `${(need / 1e9).toFixed(1)} GB` : `${Math.ceil(need / 1e6)} MB`} is needed`);
   const local = rel.url.startsWith('file:');
@@ -193,7 +199,7 @@ export async function installRelease(rel: Release, dir: string, onProgress: (p: 
 
 export function removePack(dir: string, id: string) {
   const p = path.join(dir, id);
-  if (!insideDir(dir, p) || !fs.existsSync(path.join(p, MANIFEST))) throw new Error(`${id} is not an installed pack`);
+  if (!insideDir(dir, p) || !manifestIn(p)) throw new Error(`${id} is not an installed pack`);
   makeWritable(p);
   fs.rmSync(p, { recursive: true, force: true });
 }

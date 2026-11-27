@@ -15,7 +15,7 @@ const root = path.resolve(rootArg);
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 let ccDir = root, tmp = '';
 if (extra.length) {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-record-'));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-record-'));
   const flags = fs.readFileSync(path.join(root, 'compile_flags.txt'), 'utf8').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   const srcs = fs.readdirSync(root).filter((n) => /\.(c|cc|cpp|cxx)$/i.test(n)).map((n) => path.join(root, n));
   fs.writeFileSync(path.join(tmp, 'compile_commands.json'), JSON.stringify(srcs.map((f) => ({ directory: root, file: f, arguments: ['clang++', ...flags, ...extra, '-c', f] }))));

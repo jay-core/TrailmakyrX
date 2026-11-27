@@ -13,26 +13,26 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'litho-'));
 
 describe('portable data dir', () => {
   const base = { appRoot: '/repo', appDataFallback: '/Users/x/Library/Application Support' };
-  it.skipIf(process.platform === 'win32')('sits beside SkyCodeX.app on macOS', () => {
-    const i = { ...base, isPackaged: true, platform: 'darwin' as const, execPath: '/Tools/SkyCodeX/SkyCodeX.app/Contents/MacOS/SkyCodeX' };
-    expect(portableBase(i)).toBe('/Tools/SkyCodeX');
-    expect(resolveDataDir(i, () => true)).toEqual({ dir: '/Tools/SkyCodeX/data', fallback: false });
+  it.skipIf(process.platform === 'win32')('sits beside TrailmakyrX.app on macOS', () => {
+    const i = { ...base, isPackaged: true, platform: 'darwin' as const, execPath: '/Tools/TrailmakyrX/TrailmakyrX.app/Contents/MacOS/TrailmakyrX' };
+    expect(portableBase(i)).toBe('/Tools/TrailmakyrX');
+    expect(resolveDataDir(i, () => true)).toEqual({ dir: '/Tools/TrailmakyrX/data', fallback: false });
   });
   it('sits beside the exe on Windows and Linux', () => {
-    expect(portableBase({ ...base, isPackaged: true, platform: 'win32', execPath: 'D:/apps/SkyCodeX/skycodex.exe' })).toBe('D:/apps/SkyCodeX');
-    expect(portableBase({ ...base, isPackaged: true, platform: 'linux', execPath: '/opt/SkyCodeX/skycodex' })).toBe('/opt/SkyCodeX');
+    expect(portableBase({ ...base, isPackaged: true, platform: 'win32', execPath: 'D:/apps/TrailmakyrX/trailmakyrx.exe' })).toBe('D:/apps/TrailmakyrX');
+    expect(portableBase({ ...base, isPackaged: true, platform: 'linux', execPath: '/opt/TrailmakyrX/trailmakyrx' })).toBe('/opt/TrailmakyrX');
   });
   it('uses the project folder when unpackaged', () => {
     expect(resolveDataDir({ ...base, isPackaged: false, platform: 'darwin', execPath: '/x' }, () => true).dir).toBe(path.join('/repo', 'data'));
   });
   it('falls back, with a reason, when the folder is read-only', () => {
-    const r = resolveDataDir({ ...base, isPackaged: true, platform: 'win32', execPath: 'C:/Program Files/SkyCodeX/skycodex.exe' }, () => false);
+    const r = resolveDataDir({ ...base, isPackaged: true, platform: 'win32', execPath: 'C:/Program Files/TrailmakyrX/trailmakyrx.exe' }, () => false);
     expect(r.fallback).toBe(true);
-    expect(r.dir).toBe(path.join(base.appDataFallback, 'SkyCodeX'));
+    expect(r.dir).toBe(path.join(base.appDataFallback, 'TrailmakyrX'));
     expect(r.reason).toMatch(/can't be written/);
   });
   it.skipIf(process.platform === 'win32')('detects macOS App Translocation', () => {
-    const r = resolveDataDir({ ...base, isPackaged: true, platform: 'darwin', execPath: '/private/var/folders/x/AppTranslocation/ABC/d/SkyCodeX.app/Contents/MacOS/SkyCodeX' }, () => true);
+    const r = resolveDataDir({ ...base, isPackaged: true, platform: 'darwin', execPath: '/private/var/folders/x/AppTranslocation/ABC/d/TrailmakyrX.app/Contents/MacOS/TrailmakyrX' }, () => true);
     expect(r.fallback).toBe(true);
     expect(r.reason).toMatch(/quarantine/);
   });

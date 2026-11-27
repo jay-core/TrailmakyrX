@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell, Menu, MenuItemConstructorOp
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveDataDir, ensureLayout } from './datadir';
+import { resolveDataDir, ensureLayout, moveOldData } from './datadir';
 import { SettingsFile } from './settings';
 import { defaultFileText } from '../shared/settings-schema';
 import { atomicWrite, listDir, FolderLists, statAll, saveBuffer, dropBuffer, loadBuffers, slashPath } from './files';
@@ -32,6 +32,7 @@ const data = resolveDataDir({
   appRoot,
   appDataFallback: app.getPath('appData'),
 });
+if (data.fallback) moveOldData(app.getPath('appData'));
 ensureLayout(data.dir);
 const smokeIdx = process.argv.indexOf('--smoke');
 const smoke = smokeIdx > 0 ? path.resolve(process.argv[smokeIdx + 1] ?? '') : null;
@@ -48,7 +49,7 @@ app.setPath('sessionData', CHROMIUM);
 app.setPath('logs', path.join(data.dir, 'logs'));
 app.setPath('crashDumps', path.join(data.dir, 'logs', 'crashes'));
 if (smoke) {
-  const keep = process.env.SKYCODEX_SMOKE_KEEP === '1' ? new Set(['compile-db', 'flow-kept', 'chromium']) : new Set<string>();
+  const keep = process.env.TRAILMAKYRX_SMOKE_KEEP === '1' ? new Set(['compile-db', 'flow-kept', 'chromium']) : new Set<string>();
   for (const e of fs.existsSync(STATE) ? fs.readdirSync(STATE) : []) if (!keep.has(e)) fs.rmSync(path.join(STATE, e), { recursive: true, force: true });
   fs.mkdirSync(path.join(STATE, 'buffers'), { recursive: true });
   try { for (const f of fs.readdirSync(OUT)) if (/^smoke-.*-(functions|files|folders)\.(svg|png)$/.test(f)) fs.rmSync(path.join(OUT, f), { force: true }); } catch {  }
@@ -67,7 +68,7 @@ let { settings, problems } = settingsFile;
 const reloadSettings = (): boolean => { const changed = settingsFile.reload(); ({ settings, problems } = settingsFile); return changed; };
 
 const log = (line: string) => {
-  try { fs.appendFileSync(path.join(data.dir, 'logs', 'skycodex.log'), `${new Date().toISOString()} ${line.trimEnd()}\n`); } catch {  }
+  try { fs.appendFileSync(path.join(data.dir, 'logs', 'trailmakyrx.log'), `${new Date().toISOString()} ${line.trimEnd()}\n`); } catch {  }
 };
 
 
@@ -81,7 +82,7 @@ function createWindow() {
     show: false,
     frame: native,
     backgroundColor: '#171817',
-    title: 'SkyCodeX',
+    title: 'TrailmakyrX',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: !smoke },
   });
   lockNavigation(win.webContents);
@@ -446,7 +447,7 @@ ipcMain.handle('lang:request', (_e, lang: Lang, method: string, params: unknown)
 });
 ipcMain.handle('lang:notify', (_e, lang: Lang, method: string, params: unknown) => { const c = langServers.get(lang); if (c?.running) c.notify(method, params); });
 
-const onBattery = () => (smoke ? process.env.SKYCODEX_BATTERY === '1' : powerMonitor.isOnBatteryPower());
+const onBattery = () => (smoke ? process.env.TRAILMAKYRX_BATTERY === '1' : powerMonitor.isOnBatteryPower());
 const sendPower = () => send('power:battery', onBattery());
 ipcMain.handle('power:battery', () => onBattery());
 
@@ -618,7 +619,7 @@ function buildMenu() {
   const cmd = (id: string, label: string, accel?: string): MenuItemConstructorOptions =>
     ({ label, accelerator: accel, registerAccelerator: false, click: () => send('menu:command', id) });
   const template: MenuItemConstructorOptions[] = [
-    ...(process.platform === 'darwin' ? [{ label: 'SkyCodeX', submenu: [{ role: 'about' }, { type: 'separator' }, cmd('settings', 'Settings…', 'Cmd+,'), { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] } as MenuItemConstructorOptions] : []),
+    ...(process.platform === 'darwin' ? [{ label: 'TrailmakyrX', submenu: [{ role: 'about' }, { type: 'separator' }, cmd('settings', 'Settings…', 'Cmd+,'), { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] } as MenuItemConstructorOptions] : []),
     { label: 'File', submenu: [
       cmd('newFile', 'New File', 'CmdOrCtrl+N'), cmd('openFile', 'Open File…', 'CmdOrCtrl+Shift+O'), cmd('openFolder', 'Open Folder…', 'CmdOrCtrl+O'),
       { type: 'separator' }, cmd('save', 'Save', 'CmdOrCtrl+S'), cmd('saveAs', 'Save As…', 'CmdOrCtrl+Shift+S'), cmd('saveAll', 'Save All', 'CmdOrCtrl+Alt+S'),

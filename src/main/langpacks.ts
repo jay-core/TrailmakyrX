@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { availableReleases, compareVersions, listPacks, InstallSteps, PackKind, PackManifest, Release, Progress } from './packs';
 
-const UA = { 'User-Agent': 'SkyCodeX' };
+const UA = { 'User-Agent': 'TrailmakyrX' };
 const win = process.platform === 'win32';
 const exe = (n: string) => (win ? `${n}.exe` : n);
 
@@ -127,7 +127,7 @@ export async function releasesFor(kind: PackKind, platform = process.platform, a
     const integrity = String(m.dist?.integrity ?? '');
     if (!integrity.startsWith('sha512-')) return [];
     const url = String(m.dist.tarball);
-    return [{ kind, name: 'pyright', version: m.version, asset: path.basename(new URL(url).pathname), url, size: await headSize(url), sha256: '', sha512: integrity.slice(7), format: 'tar.gz', source: 'registry.npmjs.org', id: `pyright-${m.version}`, note: 'runs with the Node.js inside SkyCodeX' }];
+    return [{ kind, name: 'pyright', version: m.version, asset: path.basename(new URL(url).pathname), url, size: await headSize(url), sha256: '', sha512: integrity.slice(7), format: 'tar.gz', source: 'registry.npmjs.org', id: `pyright-${m.version}`, note: 'runs with the Node.js inside TrailmakyrX' }];
   });
   if (kind === 'go') return cached(kind, async () => {
     const plat = goPlatform(platform, arch);

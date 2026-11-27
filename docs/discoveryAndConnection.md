@@ -1,6 +1,6 @@
 # Discovery and connection
 
-A record of the concepts we explore and discover together for SkyFlowX and SkyCodeX. It is written to stay accurate: each entry says whether the idea is **known** (with its source), **adapted** by us, a **hypothesis** of ours, **proven** by us, or **rejected**. Nothing here is implemented until "Skyflow execute!" (analyser) or "SkyCodeX execute!" (editor).
+A record of the concepts we explore and discover together for SkyFlowX and TrailmakyrX. It is written to stay accurate: each entry says whether the idea is **known** (with its source), **adapted** by us, a **hypothesis** of ours, **proven** by us, or **rejected**. Nothing here is implemented until "Skyflow execute!" (analyser) or "TrailmakyrX execute!" (editor).
 
 Related: [SKYFLOWX-TASK.md](SKYFLOWX-TASK.md) (the specification) and [ROADMAP.md](ROADMAP.md).
 
@@ -41,7 +41,7 @@ IDs: **F** for foundations (the toolkit), **D** for discovery threads. Sub-ideas
 | D1.2 | What it gives | Known/ours | D1.0 | S12, S14 |
 | D1.a / D1.a′ | Interrupts on one core | **Proven** (A1–A8) | D1.e, D2.6 | S12 |
 | D1.b | Split by sharing | **Proven** (corollary of D1.h′) | D1.h′ | D1.i |
-| D1.c | Progress-diagram view | Our design | D1.* | S14, SkyCodeX |
+| D1.c | Progress-diagram view | Our design | D1.* | S14, TrailmakyrX |
 | D1.d | Branches and loops (cubical) | Known | D1.0 | D1.i |
 | D1.e | Model ladder M0–M4 | Adapted (proof given) | — | D1.a, D1.i |
 | D1.f | Data-race-free ⇒ sequential consistency | Known theorem | — | D1.k |
@@ -65,8 +65,8 @@ IDs: **F** for foundations (the toolkit), **D** for discovery threads. Sub-ideas
 | D3.8 | Confirmation, feedback and deduction without AI | Adapted | D3.7 | D3 |
 | D3.9 | Deep re-read R-1…R-29 | Candidates / Known per item | Batches 1–5 | D3 |
 | D3.10 | Deep re-read R-30…R-49, X-1…X-3 | Candidates / Known per item | Batches 6–8 | D3 |
-| D3.11 | Fixes that affect each other: footprints, statuses after each accepted fix, joint fixes, O2′ correction (R-50…R-55) | Known, applied / Candidates | R-6, R-20, D3.8, X-3 | D3, SkyCodeX UI |
-| D3 | Verified improvement suggestions (repair engine), incl. D3.6 AI-free engine, D3.7 growth ledger, D3.8 feedback and deduction, D3.9 deep re-read R-1…R-29 | Adapted / Candidates | D1, D2, A-batches | SkyCodeX UI |
+| D3.11 | Fixes that affect each other: footprints, statuses after each accepted fix, joint fixes, O2′ correction (R-50…R-55) | Known, applied / Candidates | R-6, R-20, D3.8, X-3 | D3, TrailmakyrX UI |
+| D3 | Verified improvement suggestions (repair engine), incl. D3.6 AI-free engine, D3.7 growth ledger, D3.8 feedback and deduction, D3.9 deep re-read R-1…R-29 | Adapted / Candidates | D1, D2, A-batches | TrailmakyrX UI |
 | T | Uniform atomic treatment of D1–D4 (atoms, injection, dominance, repair), new results N-1…N-8 | Mixed per item | A.0 | D3.7 |
 | D4 | Sheaf gluing for C/C++: partial-information fold (Helly), units over abelian groups, tractability by coefficient group, proof gluing over covers (correction), Mayer–Vietoris, lockset gluing | Candidate / Known per item | F1, D2.2, D3.6.3 | D3 repair, A10, R-1, R-21 |
 | U | Unified SkyFlowX (U.11: the SkyFlowX tab): the 64 concepts where Frama-C is below LDRA, Frama-C's methods rebuilt clean-room, the common core on every OS, the Frama-C add-on on Linux and macOS, ARINC 653 checks, "more capable" measured per axis | Decided / Known / Candidates | A.2, F5, D1–D4 | D3.7, ROADMAP |
@@ -273,7 +273,7 @@ The two blocks cross like a plus sign, and the inner corner at (2,2) is the trap
 
 **Proven 2026-10-31** as a corollary of the projection lemma (D1.h′). Earlier note: It does, because a deadlock needs a cycle of waiting and waiting only happens on shared locks, but this needs a written proof.
 
-### D1.c Design idea: the progress diagram as a SkyCodeX view
+### D1.c Design idea: the progress diagram as a TrailmakyrX view
 **Status: our design idea, to mock up first.**
 - **The picture:** two chosen threads, or a thread and an ISR, as axes; locks as soft blocks; the current run as a line.
 - **Playing it:** play moves a point along the line.
@@ -751,7 +751,7 @@ Each is a known field. "Use" is where it would serve us; whether we adopt it is 
 | Combinatorics | **Möbius inversion, inclusion–exclusion** | Counting paths and classes without listing them | D1.j, S3 | Known |
 | Real-time theory | **Response-time analysis** (a fixed point: R = C + Σ⌈R/Tⱼ⌉Cⱼ) and rate-monotonic bounds | Whether every task meets its deadline, which ties D1's priorities to timing | S12 | Known (Liu and Layland 1973; Joseph and Pandya 1986) |
 | Max-plus algebra | Longest paths, tropical matrices | Worst-case stack depth; worst-case path length | S12, S3 | Known |
-| Spectral graph theory | **Laplacian, Fiedler vector, heat kernel** | Clusters and layout for huge projects; ranking impact by "heat spread" from a change | SkyCodeX views; impact analysis | Known; use is ours |
+| Spectral graph theory | **Laplacian, Fiedler vector, heat kernel** | Clusters and layout for huge projects; ranking impact by "heat spread" from a change | TrailmakyrX views; impact analysis | Known; use is ours |
 | Probability | **Bayesian ranking of findings** | Most-likely-real findings first, learned from user confirmations | S14 UX | Known (Kremenek and Engler 2003) |
 | Numerical analysis | **Affine arithmetic, zonotopes** | Bounds on floating-point rounding error | S7, MISRA float rules | Known (Fluctuat) |
 | Coding theory | **CRC over GF(2)** | Integrity of probe data from targets | S10 | Known |
@@ -759,7 +759,7 @@ Each is a known field. "Use" is where it would serve us; whether we adopt it is 
 | Order theory | **Denning's security lattice, noninterference** | Secret or safety-critical data must not influence lower-level outputs | S6 | Known (Denning 1976) |
 | Topology | **Discrete Morse theory** | Shrinks complexes while keeping their loop structure, so D1's state spaces get smaller | D1.d | Hypothesis (use) |
 | Topology | **Sheaves** | Cross-file consistency as gluing | D3 (next) | Hypothesis (use) |
-| Topology | **Persistent homology** | Stable zoom levels | SkyCodeX folding | Hypothesis (use) |
+| Topology | **Persistent homology** | Stable zoom levels | TrailmakyrX folding | Hypothesis (use) |
 
 
 ---
@@ -790,7 +790,7 @@ Each is a known field. "Use" is where it would serve us; whether we adopt it is 
 - **Candidate fix:** some obligation open, and which one is shown.
 - **Needs your intent:** the right fix depends on meaning the code doesn't state (e.g. what initial value a variable should have). Options are offered, never auto-chosen.
 
-**Nothing is applied automatically.** SkyCodeX shows the diff and plays the flow before and after.
+**Nothing is applied automatically.** TrailmakyrX shows the diff and plays the flow before and after.
 
 ### D3.2 Synthesis from the mathematics we already have
 Each fix is computed from the finding's own evidence, not pattern-matched.
@@ -2741,7 +2741,7 @@ The foundation decides the integrity of everything above it, so it comes first. 
   - Overlays (findings, coverage, proof status) are anchored by fingerprint and token mapping (A05, A11).
   - If the source changed since the analysis, overlays on changed tokens are shown **stale** (faded, "re-analysing") and never moved onto another line.
   - **Proof:** an overlay is drawn only where its fingerprint and token map still match. ∎
-  - (SkyCodeX's existing ripple note for unsaved edits is the first form of this.)
+  - (TrailmakyrX's existing ripple note for unsaved edits is the first form of this.)
 - **Injection 2, honest shading:** each line shows **proven** / **possible** / **can't tell** (three-valued), and coverage as run / not run / proven infeasible. Nothing is ever green without a proof or a measurement.
 - **Position:** **Refinement.**
 
@@ -2805,7 +2805,7 @@ The foundation decides the integrity of everything above it, so it comes first. 
    - **Never:** Frama-C source, tests, library contract files or manual text are not copied, ported or translated.
    - **Result:** no LGPL duty arises for our code. "Frama-C" is never used as a product name; the app at most says "works with Frama-C if installed".
    - **Still required:** the licence notices of tools we bundle (clangd, the SMT solver).
-5. **UI:** results are shown natively in SkyCodeX, interactive, in its own look. Mock-ups come first.
+5. **UI:** results are shown natively in TrailmakyrX, interactive, in its own look. Mock-ups come first.
 6. **Licensed texts** (MISRA, ARINC 653, DO-178C) are read locally from the user's copies and never put into the repo or the app. Rules are referenced by number and described in our own words.
 7. **Platform rule (P7):** a check that needs the add-on shows *can't tell: needs Frama-C (Linux, macOS)* on Windows, never a pass.
 
@@ -2822,7 +2822,7 @@ The foundation decides the integrity of everything above it, so it comes first. 
 | L4 Sound semantics | Our own value analysis (S7). Add-on: Eva, WP and E-ACSL on C; Frama-Clang on C++ where measured. Combined by P2 only under the same machine model | A20–A22 | Own: all, later. Add-on: Linux, macOS | Later |
 | L5 Dynamic | Instrumentation, target run-time library, coverage, harnesses, stubs, test generation | A23–A43 | All | Later |
 | L6 Evidence | Requirements, trace links, objectives, certificates and the small checker, reports, qualification kit | A44–A51 | All | Later |
-| UI | SkyCodeX views: findings on the flow, coverage as light, compliance board | A48–A50 | All | Core |
+| UI | TrailmakyrX views: findings on the flow, coverage as light, compliance board | A48–A50 | All | Core |
 
 ### U.2 Where Frama-C is below LDRA, and how SkyFlowX closes it
 Counted from the document's ratings, **64 concepts** rate LDRA higher than Frama-C. Our 52 atoms already cover each one; this table adds the mathematics and the phase.
@@ -2839,7 +2839,7 @@ Counted from the document's ratings, **64 concepts** rate LDRA higher than Frama
 | 8 | Structural coverage | H1–H12 | A25–A31 | MC/DC independence pairs, unique-cause and masking; object-code coverage as continuity through the line tables; gaps justified only by *sound* unreachability | E | Later |
 | 9 | Unit and integration testing | I1–I8 | A33–A43 | Interfaces from the read and write sets; one contract used three ways (proved, used as the test stub, checked at run time); boundaries and classes from the interval edges of the value analysis; inputs by SMT | E / B | Later |
 | 10 | Requirements and objectives | J1–J4 | A44–A47 | Trace links as a bipartite graph: gaps are unmatched nodes, impact is reachability; statement-level impact joined with artefact-level impact | E | Later |
-| 11 | UI, certification, platform | K2–K4, L1–L3, M3–M5 | SkyCodeX, A50–A52 | SkyCodeX is the IDE (K2); P1 certificates, so qualification rests on a small checker; proofs as DO-333 evidence; scale by modular proofs, P4 and P5 | E | Core (UI), later (rest) |
+| 11 | UI, certification, platform | K2–K4, L1–L3, M3–M5 | TrailmakyrX, A50–A52 | TrailmakyrX is the IDE (K2); P1 certificates, so qualification rests on a small checker; proofs as DO-333 evidence; scale by modular proofs, P4 and P5 | E | Core (UI), later (rest) |
 
 ### U.3 Methods taken from Frama-C's published work (clean-room)
 
@@ -2890,13 +2890,13 @@ The configuration tables are an input. Their exact form is taken from the licens
 2. Matching Eva's precision on every program takes measured iterations.
 3. Ready-made compiler/processor packages, a field and certification track record, and vendor support aren't design outcomes. They're earned over time.
 
-### U.7 First target: the common core (about two weeks, after SkyCodeX is finished, on "Skyflow execute!")
-- `skyflowx` in Rust on libclang, over JSON-RPC, inside SkyCodeX, for C and C++.
+### U.7 First target: the common core (about two weeks, after TrailmakyrX is finished, on "Skyflow execute!")
+- `skyflowx` in Rust on libclang, over JSON-RPC, inside TrailmakyrX, for C and C++.
 - L1 graphs and the flow-integrity invariants I1–I8.
 - L3 metrics, exact.
 - Data-flow anomalies UR, DD and DU; cross-reference.
 - **A first slice of decidable rules** from MISRA C, MISRA C++ and CERT, each with a written spec and known-answer tests (the process rule in ROADMAP.md). The full catalogues follow later.
-- Findings shown natively in SkyCodeX, after mock-ups.
+- Findings shown natively in TrailmakyrX, after mock-ups.
 
 **Not in the first target:** the Frama-C add-on, our own sound engine, coverage, testing, traceability, the qualification kit, D1, the Lean proofs and the benchmark campaigns.
 
@@ -2930,7 +2930,7 @@ The configuration tables are an input. Their exact form is taken from the licens
 
 | Source | Licence | What it gives | How we use it |
 |---|---|---|---|
-| clang diagnostics (all warnings) with fix-its | Apache 2.0 + LLVM exception | Many decidable rules at T1–T2; exact locations; fixes | Mapped to rules one by one; fix-its feed the repair engine (as in SkyCodeX today) |
+| clang diagnostics (all warnings) with fix-its | Apache 2.0 + LLVM exception | Many decidable rules at T1–T2; exact locations; fixes | Mapped to rules one by one; fix-its feed the repair engine (as in TrailmakyrX today) |
 | clang-tidy (cert, bugprone, cppcoreguidelines, hicpp, misc, readability, performance) | Apache 2.0 + LLVM exception | CERT C/C++ subset; many checks overlapping MISRA C++ and AUTOSAR | Built in as a library; each check mapped to the rules it implements exactly, or to the rules it only relates to |
 | Clang Static Analyzer | Apache 2.0 + LLVM exception | Path-sensitive defect finding: null, leaks, use after free, division, uninitialised values | The fast unsound mode (U.2 group 3); every finding carries its path as a witness (P1) |
 | clang dataflow framework and `clang::CFG` | Apache 2.0 + LLVM exception | CFG, dominators, lattice-based dataflow | The base for L1; our certificates are stated over this CFG |
@@ -2978,7 +2978,7 @@ The approved mock-ups for U.11–U.14 are in [mockups/skyflowx](mockups/skyflowx
 
 **Starts only on Init.** SkyFlowX never runs by itself; after an edit the results go stale until the next Init.
 
-**Storage:** results only in SkyCodeX's data folder, never in the project.
+**Storage:** results only in TrailmakyrX's data folder, never in the project.
 
 **Repair suggestions in the file:** while the repair engine runs, each confirmed suggestion is drawn to the right of its error line, joined by a thin connector (a dot at the error's end, an elbow, a card). The card holds clangd's message and position, the fixed line with the edit highlighted, the confirmation ("checked by the second clangd: the error is gone, no new error"), **✓ Apply** and **✗**. Nothing changes until ✓.
 
@@ -2991,7 +2991,7 @@ On Init, before analysis, SkyFlowX lists everything in the project:
 - **Sources** (`.c .cc .cpp .cxx .c++`): by extension, then confirmed by their compile commands (Concept 1.2, still open).
 - **Headers** (`.h .hh .hpp .hxx .inl .ipp .tpp`, and headers with no extension): from the `#include`s the sources actually make.
 - **Language per file:** from `-x` and `-std`, otherwise from the extension.
-- **Programs:** from the build's link steps, otherwise from SkyCodeX's `main` finder.
+- **Programs:** from the build's link steps, otherwise from TrailmakyrX's `main` finder.
 - **Libraries:** units with no `main`.
 - **Assembly and linker scripts:** listed only, not analysed.
 
@@ -3007,7 +3007,7 @@ On Init, before analysis, SkyFlowX lists everything in the project:
 | Huge files | Analysed, shown with their size |
 | Large repositories | No file cap; the inventory fills in as it goes; the tab box shows the real total |
 
-**Connections:** each file's content hash is kept in the data folder, so a later Init re-reads only changed files (P5). Every skipped or excluded file is listed with its reason (P7). SkyCodeX's file listing and `main` finder are reused.
+**Connections:** each file's content hash is kept in the data folder, so a later Init re-reads only changed files (P5). Every skipped or excluded file is listed with its reason (P7). TrailmakyrX's file listing and `main` finder are reused.
 
 ### U.13 Concept 1.3: the toolchain, and how static and dynamic analysis run (decided 2026-11-04, mock-ups shown)
 **No build for static analysis.** clang's front end reads each file in memory with its compile command (no code generation, no linking, no object files). Per-function summaries are joined into a whole-program view. A build is needed only for dynamic analysis, which is a separate step: SkyFlowX compiles its own instrumented copy in the data folder and never touches the project's build outputs. Code that doesn't compile is still analysed; functions clang couldn't read cleanly are *can't tell*.
@@ -3016,13 +3016,13 @@ On Init, before analysis, SkyFlowX lists everything in the project:
 1. The Toolchain step shows one toggle button per compiler family (GCC, Clang, Apple clang, Arm GNU, IAR, Keil, TI, Green Hills, MSVC, Other…). Click selects, click again deselects; several may be selected.
 2. What the project's files name (e.g. "compile_commands.json names clang++ for 9 files") is shown as information beside the buttons, never pre-selected.
 3. For each selected family, the copies on the machine are listed (folders read, nothing run) and the user picks one, or a download.
-4. **Confirm**: only then does SkyCodeX offer the commands, in the permission window below.
+4. **Confirm**: only then does TrailmakyrX offer the commands, in the permission window below.
 5. If a command's output contradicts the choice (e.g. a `gcc` that is really Apple clang), SkyFlowX stops and shows it; it never switches family by itself.
 6. The queries carry the project's own flags (`-std`, `--target`, `-mcpu`, `--sysroot`…); files sharing one flag set share one query.
 
 Labels: the chosen compiler and its queried settings are **Exact**; a skipped query reads with clang's defaults, **Guessed**. SkyFlowX is C/C++ only, so Ada (GNAT) isn't offered; GNAT's C compiler counts as GCC.
 
-**Permission window (SkyCodeX look):** lists every exact command and why, says they only print, warns when the compiler lives inside the project folder; **Run**, **Run once**, **Skip** (Skip reads with clang's defaults, Guessed). While running, a terminal panel shows each command's live output and exit code, with **Stop**. Permission is remembered per project and per compiler file (SHA-256); a changed compiler asks again.
+**Permission window (TrailmakyrX look):** lists every exact command and why, says they only print, warns when the compiler lives inside the project folder; **Run**, **Run once**, **Skip** (Skip reads with clang's defaults, Guessed). While running, a terminal panel shows each command's live output and exit code, with **Stop**. Permission is remembered per project and per compiler file (SHA-256); a changed compiler asks again.
 
 **Downloads:** only open-licence toolchains with official checksums (LLVM/clang, Arm GNU Toolchain, xPack GNU, llvm-mingw), through the language-pack process: official release, resumable download, size + SHA-256 (+ signature where published), unpack to a temporary folder, check the layout and `--version`, one atomic move into `language_packs/<name>-<version>`, a manifest of every file and hash so removal is exact. No installer, no admin, no PATH change. Licensed compilers (IAR, Keil, Green Hills, TI, Wind River, MSVC) are detected only. Offline: the download list is shown greyed with the reason.
 

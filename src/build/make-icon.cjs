@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
-const svg = fs.readFileSync(path.join(root, 'assets/icon/skycodex.svg'), 'utf8');
+const svg = fs.readFileSync(path.join(root, 'assets/icon/trailmakyrx.svg'), 'utf8');
 const selawik = fs.readFileSync(path.join(root, 'assets/fonts/Selawik/selawkl.ttf')).toString('base64');
 const face = `<style>@font-face{font-family:'Selawik';font-weight:300;src:url(data:font/ttf;base64,${selawik}) format('truetype')}</style>`;
 function writeIco(src, out) {
@@ -35,9 +35,9 @@ async function render(w, svgText, out) {
 
 app.whenReady().then(async () => {
   const w = new BrowserWindow({ width: 1024, height: 1024, show: false, transparent: true, backgroundColor: '#00000000', frame: false, useContentSize: true, webPreferences: { offscreen: true } });
-  await render(w, svg, path.join(root, 'assets/icon/skycodex-1024.png'));
+  await render(w, svg, path.join(root, 'assets/icon/trailmakyrx-1024.png'));
   const flat = svg.replace(/translate\(100 100\) scale\(([\d.]+)\)/, (_, k) => `translate(16 16) scale(${(Number(k) * 992 / 824).toFixed(7)})`).replace(/ filter="url\(#shadow\)"/, '');
-  await render(w, flat, path.join(root, 'assets/icon/skycodex-square-1024.png'));
-  writeIco(path.join(root, 'assets/icon/skycodex-square-1024.png'), path.join(root, 'assets/icon/skycodex.ico'));
+  await render(w, flat, path.join(root, 'assets/icon/trailmakyrx-square-1024.png'));
+  writeIco(path.join(root, 'assets/icon/trailmakyrx-square-1024.png'), path.join(root, 'assets/icon/trailmakyrx.ico'));
   app.quit();
 });

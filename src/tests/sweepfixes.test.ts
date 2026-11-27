@@ -9,7 +9,7 @@ import { effects } from '../shared/flowfacts';
 import type { AstNode, Run, RunRow } from '../shared/flowrun';
 import { buildSeq, decodeWalk, encodeWalk, startState } from '../shared/flowseq';
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-sweep-'));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-sweep-'));
 const posix = process.platform !== 'win32';
 
 describe('saving and listing through links', () => {
@@ -66,8 +66,8 @@ describe('a shared walk that is not well formed', () => {
   const run: Run = { rows: [row], frames: [], missing: [] };
   const s = buildSeq(run);
   it('is refused, not thrown', () => {
-    expect(decodeWalk(s, 'skycodex:walk?entry=%E0%A4%A&at=0')).toBeNull();
-    expect(decodeWalk(s, 'skycodex:walk?entry=k&at=0&notes=%E0%A4%A')).toBeNull();
+    expect(decodeWalk(s, 'trailmakyrx:walk?entry=%E0%A4%A&at=0')).toBeNull();
+    expect(decodeWalk(s, 'trailmakyrx:walk?entry=k&at=0&notes=%E0%A4%A')).toBeNull();
   });
   it('and a well formed one still reads back', () => {
     const w = decodeWalk(s, encodeWalk('k', [startState(s)], 40, { 0: 'a: note, with 100%' }));

@@ -7,7 +7,7 @@ export function atomicWrite(given: string, text: string | Buffer): void {
   let file = given;
   try { if (fs.lstatSync(given).isSymbolicLink()) file = fs.realpathSync(given); } catch {  }
   const dir = path.dirname(file);
-  const tmp = path.join(dir, `.${path.basename(file)}.skycodex-${process.pid}-${Date.now()}.tmp`);
+  const tmp = path.join(dir, `.${path.basename(file)}.trailmakyrx-${process.pid}-${Date.now()}.tmp`);
   let mode: number | undefined;
   try { mode = fs.statSync(file).mode; } catch {  }
   const fd = fs.openSync(tmp, 'w', mode ?? 0o644);
@@ -44,7 +44,7 @@ const HIDDEN = new Set(['.git', 'node_modules', '.cache', '.DS_Store', '.idea', 
 
 function shapeDir(dir: string, entries: fs.Dirent[]): DirEntry[] {
   return entries
-    .filter((e) => !HIDDEN.has(e.name) && !e.name.endsWith('.skycodex.tmp') && !/\.skycodex-\d+-\d+\.tmp$/.test(e.name))
+    .filter((e) => !HIDDEN.has(e.name) && !e.name.endsWith('.trailmakyrx.tmp') && !/\.trailmakyrx-\d+-\d+\.tmp$/.test(e.name))
     .map((e): DirEntry => {
       const p = path.join(dir, e.name), link = e.isSymbolicLink();
       return { name: e.name, path: slashPath(p), dir: e.isDirectory() || (link && linkedDir(p)), ...(link ? { link: true as const } : {}) };

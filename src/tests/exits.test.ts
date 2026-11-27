@@ -43,7 +43,7 @@ describe('every way out (tinyhttp)', () => {
   });
 });
 
-const THREADX = process.env.SKYCODEX_TEST_THREADX ?? '';
+const THREADX = process.env.TRAILMAKYRX_TEST_THREADX ?? '';
 const threadxHere = !!THREADX && fs.existsSync(path.join(THREADX, 'common/src/tx_thread_create.c'));
 
 describe('every way out (ThreadX\'s _tx_thread_create, recorded from clangd)', () => {

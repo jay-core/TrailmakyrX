@@ -4,7 +4,7 @@ import { watch, journey, watchable, argName } from '../../shared/flowwatch';
 import { entryKey as keyOfEntry } from '../lib/flow';
 import {
   move, Move, stackSeq, placeAt, stepNumbers, ordinal, stepFacts, embers, loopsAt, leadingComment, ownFrames, stepWays, hiddenBy, foldable, chapters,
-  encodeWalk, decodeWalk, walkthrough, whatIf, StepState, Fact, WhatIf, codeBlocks, Detail, findings, most, MORE_LINES } from '../../shared/flowseq';
+  encodeWalk, decodeWalk, isWalkLink, walkthrough, whatIf, StepState, Fact, WhatIf, codeBlocks, Detail, findings, most, MORE_LINES } from '../../shared/flowseq';
 import { routesBetween, RouteInfo } from '../../shared/flowboxes';
 import type { RunFrame, Exit } from '../../shared/flowrun';
 import { settings, root } from '../lib/store';
@@ -584,7 +584,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   }
   async function openWalk(text: string): Promise<boolean> {
     let s = S();
-    if (!s || !text.trim().startsWith('skycodex:walk')) return false;
+    if (!s || !isWalkLink(text)) return false;
     const entry = /entry=([^&]*)/.exec(text)?.[1];
     const want = entry ? decodeURIComponent(entry) : '';
     const li = entries().findIndex((e) => keyOfEntry(e) === want);

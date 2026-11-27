@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadFixture } from './flowrun.fixture';
-import { buildSeq, startState, move, Move, StepState, layoutSeq, stepFacts, loopsAt, embers, leadingComment, Seq, hiddenBy, foldable, chapters, encodeWalk, decodeWalk, walkthrough, whatIf, codeBlocks, findings } from '../shared/flowseq';
+import { buildSeq, startState, move, Move, StepState, layoutSeq, stepFacts, loopsAt, embers, leadingComment, Seq, hiddenBy, foldable, chapters, encodeWalk, decodeWalk, isWalkLink, walkthrough, whatIf, codeBlocks, findings } from '../shared/flowseq';
 
 const FIX = path.join(__dirname, 'fixtures'), TINY = path.resolve(__dirname, '../../samples/tinyhttp');
 const run = loadFixture(path.join(FIX, 'tinyhttp-flow.json'), TINY).run('src/main.cpp#3');
@@ -209,9 +209,18 @@ describe('sharing a walk', () => {
     expect(back.notes).toEqual({ [at('read_env')]: 'reads TINY_PORT, then 3 more, a, b & c' });
     expect(walkthrough(s, w, 't', (f) => f, () => '', back.notes)).toContain('   > note: reads TINY_PORT, then 3 more, a, b & c');
   });
+  it('a link shared under the old name still opens, and new links use the new name', () => {
+    const w = walk(['next', 'next', 'again']).trail;
+    const link = encodeWalk('src/main.cpp#3', w);
+    expect(link.startsWith('trailmakyrx:walk?')).toBe(true);
+    const old = link.replace(/^trailmakyrx:/, 'skycodex:');
+    expect(isWalkLink(old) && isWalkLink(link)).toBe(true);
+    expect(decodeWalk(s, old)).toEqual(decodeWalk(s, link));
+    expect(isWalkLink('https://example.com')).toBe(false);
+  });
   it('a link naming places this run does not have is refused', () => {
-    expect(decodeWalk(s, 'skycodex:walk?entry=x&at=999')).toBeNull();
-    expect(decodeWalk(s, `skycodex:walk?entry=x&at=${at('read_env')}.0-9`)).toBeNull();
+    expect(decodeWalk(s, 'trailmakyrx:walk?entry=x&at=999')).toBeNull();
+    expect(decodeWalk(s, `trailmakyrx:walk?entry=x&at=${at('read_env')}.0-9`)).toBeNull();
     expect(decodeWalk(s, 'https://example.com')).toBeNull();
   });
   it('a walkthrough states each place, its caller and what is around it', () => {

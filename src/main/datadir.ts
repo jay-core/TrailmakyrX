@@ -41,20 +41,26 @@ export function resolveDataDir(i: DataDirInput, canWrite: (dir: string) => boole
   const dir = path.join(base, 'data');
   if (i.platform === 'darwin' && base.includes('/AppTranslocation/')) {
     return {
-      dir: path.join(i.appDataFallback, 'SkyCodeX'),
+      dir: path.join(i.appDataFallback, 'TrailmakyrX'),
       fallback: true,
-      reason: 'macOS is running SkyCodeX from a read-only quarantine copy. Move the SkyCodeX folder with Finder (for example out of Downloads) to keep data beside the app.',
+      reason: 'macOS is running TrailmakyrX from a read-only quarantine copy. Move the TrailmakyrX folder with Finder (for example out of Downloads) to keep data beside the app.',
     };
   }
   if (canWrite(dir)) return { dir, fallback: false };
   return {
-    dir: path.join(i.appDataFallback, 'SkyCodeX'),
+    dir: path.join(i.appDataFallback, 'TrailmakyrX'),
     fallback: true,
-    reason: `The folder beside SkyCodeX can't be written (${base}). Data is being kept in the system app-data folder instead. Move the SkyCodeX folder somewhere writable to make it portable again.`,
+    reason: `The folder beside TrailmakyrX can't be written (${base}). Data is being kept in the system app-data folder instead. Move the TrailmakyrX folder somewhere writable to make it portable again.`,
   };
 }
 
-export const DATA_SUBDIRS = ['themes', 'state', 'state/buffers', 'state/chromium', 'notes', 'logs'];
+export function moveOldData(appDataFallback: string, exists: (p: string) => boolean = fs.existsSync, rename: (a: string, b: string) => void = fs.renameSync): boolean {
+  const from = path.join(appDataFallback, 'SkyCodeX'), to = path.join(appDataFallback, 'TrailmakyrX');
+  if (!exists(from) || exists(to)) return false;
+  try { rename(from, to); return true; } catch { return false; }
+}
+
+export const DATA_SUBDIRS =['themes', 'state', 'state/buffers', 'state/chromium', 'notes', 'logs'];
 
 export function ensureLayout(dir: string): void {
   for (const sub of DATA_SUBDIRS) fs.mkdirSync(path.join(dir, sub), { recursive: true });

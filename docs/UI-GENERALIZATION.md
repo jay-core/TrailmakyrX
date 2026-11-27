@@ -1,4 +1,4 @@
-# SkyCodeX UI: why placement breaks, and the rules that make it hold for any codebase
+# TrailmakyrX UI: why placement breaks, and the rules that make it hold for any codebase
 
 Written 2026-11-13. Nothing here is built yet except where marked.
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const NAME = pkg.productName, VERSION = pkg.version, ID = 'io.github.jay-core.skycodex', AUTHOR = pkg.author;
+const NAME = pkg.productName, VERSION = pkg.version, ID = 'io.github.jay-core.trailmakyrx', AUTHOR = pkg.author;
 const arch = process.arch, platform = process.platform;
 const OS = { darwin: 'mac', win32: 'win', linux: 'linux' }[platform];
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', shell: platform === 'win32' && cmd === 'npm', ...opts });
@@ -25,8 +25,8 @@ fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 const electronDist = path.join(root, 'node_modules', 'electron', 'dist');
 
-function addSkyCodeX(res) {
-  step('copying SkyCodeX');
+function addTrailmakyrX(res) {
+  step('copying TrailmakyrX');
   fs.rmSync(path.join(res, 'default_app.asar'), { force: true });
   const appDir = path.join(res, 'app');
   fs.mkdirSync(appDir, { recursive: true });
@@ -39,15 +39,15 @@ function addSkyCodeX(res) {
 
 function readme(system, firstLaunch) {
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(outDir, 'LICENSE.txt'));
-  fs.writeFileSync(path.join(outDir, 'Read me first.txt'), `SkyCodeX ${VERSION} for ${system}
+  fs.writeFileSync(path.join(outDir, 'Read me first.txt'), `TrailmakyrX ${VERSION} for ${system}
 
 Keep this folder together and put it anywhere you like, such as a projects folder or a USB drive.
-SkyCodeX keeps its settings and state in a "data" folder it creates in here, and language packs in
+TrailmakyrX keeps its settings and state in a "data" folder it creates in here, and language packs in
 "language_packs". Nothing is installed elsewhere and nothing is sent over the network.
 
 First launch: ${firstLaunch}
 
-Based on SkyCodeX by ${AUTHOR}. See LICENSE.txt.
+Based on TrailmakyrX by ${AUTHOR}. See LICENSE.txt.
 `.replace(/\n/g, platform === 'win32' ? '\r\n' : '\n'));
 }
 
@@ -62,8 +62,8 @@ if (platform === 'darwin') {
   fs.renameSync(path.join(C, 'MacOS', 'Electron'), path.join(C, 'MacOS', NAME));
   const info = path.join(C, 'Info.plist');
   for (const [k, v] of [['CFBundleName', NAME], ['CFBundleDisplayName', NAME], ['CFBundleExecutable', NAME], ['CFBundleIdentifier', ID],
-    ['CFBundleIconFile', 'skycodex.icns'], ['CFBundleShortVersionString', VERSION], ['CFBundleVersion', VERSION],
-    ['NSHumanReadableCopyright', `Copyright © 2026 ${AUTHOR}. Based on SkyCodeX by ${AUTHOR}.`]]) plist(info, k, v);
+    ['CFBundleIconFile', 'trailmakyrx.icns'], ['CFBundleShortVersionString', VERSION], ['CFBundleVersion', VERSION],
+    ['NSHumanReadableCopyright', `Copyright © 2026 ${AUTHOR}. Based on TrailmakyrX by ${AUTHOR}.`]]) plist(info, k, v);
   for (const k of ['ElectronAsarIntegrity', 'NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSBluetoothAlwaysUsageDescription', 'NSBluetoothPeripheralUsageDescription', 'NSAudioCaptureUsageDescription']) drop(info, k);
   const fw = path.join(C, 'Frameworks');
   for (const h of fs.readdirSync(fw).filter((n) => n.startsWith('Electron Helper'))) {
@@ -78,17 +78,17 @@ if (platform === 'darwin') {
   }
   const res = path.join(C, 'Resources');
   fs.rmSync(path.join(res, 'electron.icns'), { force: true });
-  const iconset = path.join(outDir, 'skycodex.iconset');
+  const iconset = path.join(outDir, 'trailmakyrx.iconset');
   fs.mkdirSync(iconset);
   for (const n of [16, 32, 128, 256, 512]) for (const [k, sfx] of [[1, ''], [2, '@2x']])
-    execFileSync('sips', ['-z', String(n * k), String(n * k), path.join(root, 'assets', 'icon', 'skycodex-1024.png'), '--out', path.join(iconset, `icon_${n}x${n}${sfx}.png`)], { stdio: 'ignore' });
-  run('iconutil', ['-c', 'icns', iconset, '-o', path.join(res, 'skycodex.icns')]);
+    execFileSync('sips', ['-z', String(n * k), String(n * k), path.join(root, 'assets', 'icon', 'trailmakyrx-1024.png'), '--out', path.join(iconset, `icon_${n}x${n}${sfx}.png`)], { stdio: 'ignore' });
+  run('iconutil', ['-c', 'icns', iconset, '-o', path.join(res, 'trailmakyrx.icns')]);
   fs.rmSync(iconset, { recursive: true });
-  addSkyCodeX(res);
+  addTrailmakyrX(res);
   step('signing ad hoc (no paid certificate)');
   run('codesign', ['--force', '--deep', '--sign', '-', '--timestamp=none', app]);
   run('codesign', ['--verify', '--deep', '--strict', app]);
-  readme(`macOS (${arch === 'arm64' ? 'Apple silicon' : 'Intel'})`, 'the app is not signed with a paid Apple certificate. If macOS says it can\'t be opened, open System Settings → Privacy & Security and choose "Open Anyway", or right-click SkyCodeX.app → Open. While macOS still has the folder quarantined, don\'t run it from Downloads.');
+  readme(`macOS (${arch === 'arm64' ? 'Apple silicon' : 'Intel'})`, 'the app is not signed with a paid Apple certificate. If macOS says it can\'t be opened, open System Settings → Privacy & Security and choose "Open Anyway", or right-click TrailmakyrX.app → Open. While macOS still has the folder quarantined, don\'t run it from Downloads.');
   step('zipping');
   artifact = path.join(root, 'release', `${folder}.zip`);
   fs.rmSync(artifact, { force: true });
@@ -102,12 +102,12 @@ if (platform === 'darwin') {
     const m = await import('rcedit');
     const rcedit = m.rcedit ?? m.default;
     await rcedit(appPath, {
-      icon: path.join(root, 'assets', 'icon', 'skycodex.ico'),
+      icon: path.join(root, 'assets', 'icon', 'trailmakyrx.ico'),
       'file-version': VERSION, 'product-version': VERSION,
       'version-string': { ProductName: NAME, FileDescription: NAME, CompanyName: AUTHOR, LegalCopyright: `Copyright © 2026 ${AUTHOR}`, OriginalFilename: `${NAME}.exe`, InternalName: NAME },
     });
   } catch (e) { fail(`couldn't set the icon and names on ${NAME}.exe (npm install --no-save rcedit@5.0.2): ${e.message ?? e}`); }
-  addSkyCodeX(path.join(outDir, 'resources'));
+  addTrailmakyrX(path.join(outDir, 'resources'));
   readme(`Windows (${arch})`, 'the app is not signed with a paid certificate, so Windows SmartScreen may warn about it. Choose "More info", then "Run anyway". The C and C++ standard headers come from the llvm-mingw language pack (install it from the compiler window) or from Visual Studio.');
   step('zipping');
   artifact = path.join(root, 'release', `${folder}.zip`);
@@ -116,13 +116,13 @@ if (platform === 'darwin') {
 } else {
   step('assembling the app from Electron');
   fs.cpSync(electronDist, outDir, { recursive: true, verbatimSymlinks: true });
-  appPath = path.join(outDir, 'skycodex');
+  appPath = path.join(outDir, 'trailmakyrx');
   fs.renameSync(path.join(outDir, 'electron'), appPath);
-  fs.copyFileSync(path.join(root, 'assets', 'icon', 'skycodex-square-1024.png'), path.join(outDir, 'skycodex.png'));
-  addSkyCodeX(path.join(outDir, 'resources'));
-  readme(`Linux (${arch})`, `run ./skycodex from this folder. If it stops at once with a message about the "SUID sandbox helper", your system doesn't allow Chromium's sandbox for unprivileged programs (Ubuntu 24.04 and later). Either give the sandbox helper its rights once:
+  fs.copyFileSync(path.join(root, 'assets', 'icon', 'trailmakyrx-square-1024.png'), path.join(outDir, 'trailmakyrx.png'));
+  addTrailmakyrX(path.join(outDir, 'resources'));
+  readme(`Linux (${arch})`, `run ./trailmakyrx from this folder. If it stops at once with a message about the "SUID sandbox helper", your system doesn't allow Chromium's sandbox for unprivileged programs (Ubuntu 24.04 and later). Either give the sandbox helper its rights once:
   sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
-or start SkyCodeX with ./skycodex --no-sandbox. For the C and C++ standard headers, install your distribution's development packages (for example build-essential).`);
+or start TrailmakyrX with ./trailmakyrx --no-sandbox. For the C and C++ standard headers, install your distribution's development packages (for example build-essential).`);
   step('packing');
   artifact = path.join(root, 'release', `${folder}.tar.gz`);
   fs.rmSync(artifact, { force: true });

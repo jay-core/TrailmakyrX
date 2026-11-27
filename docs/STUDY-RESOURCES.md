@@ -1,6 +1,6 @@
 # Static and dynamic analysis: study resources
 
-This list covers static and dynamic analysis of code, and the hybrids between them: what a reader needs, from the foundations up to what tools such as SkyCodeX and SkyFlowX do.
+This list covers static and dynamic analysis of code, and the hybrids between them: what a reader needs, from the foundations up to what tools such as TrailmakyrX and SkyFlowX do.
 
 **Each entry gives:**
 - the title, authors, venue and year;
@@ -125,7 +125,7 @@ The mathematics behind every dataflow analysis and abstract interpretation.
 ### A2. Limits of analysis
 - **Classes of recursively enumerable sets and their decision problems.** H. G. Rice. *Transactions of the AMS* 74, 1953. *Paper.*
   - **Covers:** Rice's theorem: no exact analysis of any non-trivial property of what a program does is possible.
-  - **Why:** it's the reason every analysis over- or under-approximates, and why SkyCodeX grades results as *proved*, *possible* or *can't tell*.
+  - **Why:** it's the reason every analysis over- or under-approximates, and why TrailmakyrX grades results as *proved*, *possible* or *can't tell*.
   - **Vetting:** ○ The original source.
 - **Introduction to the Theory of Computation** (3rd ed.). M. Sipser. Cengage, 2012. *Reference, ch. 3–5.*
   - **Covers:** Turing machines, decidability, reductions, and Rice's theorem in a readable form.
@@ -277,7 +277,7 @@ These are control-flow graphs, dominators, SSA, dependence graphs and intermedia
   - **Covers:** IFDS: distributive problems solved exactly as reachability in an "exploded" graph.
   - **Vetting:** ○ The basis of most modern interprocedural taint and typestate tools.
 - **Precise interprocedural dataflow analysis with applications to constant propagation.** M. Sagiv, T. Reps, S. Horwitz. *Theoretical Computer Science* 167, 1996. *Paper.*
-  - **Covers:** IDE, which extends IFDS to values (such as SkyCodeX's "values settled per call").
+  - **Covers:** IDE, which extends IFDS to values (such as TrailmakyrX's "values settled per call").
   - **Vetting:** ○ The original source.
 
 ### B5. Call graphs and control-flow analysis
@@ -294,7 +294,7 @@ Covers virtual calls, function pointers and higher-order code.
   - **Vetting:** ○ The standard comparison.
 - **Precise call graphs for C programs with function pointers.** A. Milanova, A. Rountev, B. G. Ryder. *Automated Software Engineering* 11(1), 2004. *Paper.*
   - **Covers:** resolving C function pointers, measured on real C.
-  - **Why:** directly relevant to SkyCodeX following calls through function pointers and handler tables.
+  - **Why:** directly relevant to TrailmakyrX following calls through function pointers and handler tables.
   - **Vetting:** ○
 - **Control-Flow Analysis of Higher-Order Languages.** O. Shivers. PhD thesis, Carnegie Mellon University, 1991. *Reference.*
   - **Covers:** k-CFA, call graphs when functions are values (lambdas, callbacks).
@@ -586,7 +586,7 @@ Covers threads, interrupts and RTOS tasks.
   - **Vetting:** ○ Widely cited.
 - **A systematic survey of program comprehension through dynamic analysis.** B. Cornelissen, A. Zaidman, A. van Deursen, L. Moonen, R. Koschke. *IEEE TSE* 35(5), 2009. *Core.*
   - **Covers:** traces, visualisation, feature location and run views, for understanding code.
-  - **Why:** the research behind showing *how a program actually runs*, which is SkyCodeX's purpose.
+  - **Why:** the research behind showing *how a program actually runs*, which is TrailmakyrX's purpose.
   - **Vetting:** ○
 
 ### C2. Instrumentation frameworks

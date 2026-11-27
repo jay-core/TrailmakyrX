@@ -1,4 +1,4 @@
-# SkyCodeX UI: every line of every shipped file, read
+# TrailmakyrX UI: every line of every shipped file, read
 
 Started 2026-11-14 at the user's request ("read all lines"). Each of the 90 shipped files in
 [UI-INVENTORY.md](UI-INVENTORY.md) §1 is read in full, every line, in the order of [UI-PLAN.md](UI-PLAN.md) §3.
@@ -89,7 +89,7 @@ Line counts were taken from `wc -l` on 2026-11-13; each is confirmed by the read
 | shared logic | src/shared/paths.ts | 1 | 1 | none |
 | shared logic | src/shared/repair.ts | 241 | 241 | none beyond the list |
 | shared logic | src/shared/search.ts | 26 | 26 | none beyond the list |
-| shared logic | src/shared/settings-schema.ts | 168 | 168 | 92 G: the colour setting "parameters" (`--par`) is used by no rule (searched in the renderer), so changing it changes nothing · 101 G: the colour setting "races and other risks" (`--flow-risk`) feeds `--risk` (styles.css:446), which no rule uses, so it changes nothing · 63: `compiler.path` can be set only in settings.toml (see Settings.tsx:10) · and from flowrun.ts:725: `run.missing` is read by nothing in the renderer, so functions SkyCodeX could not analyse are never named on screen (G) |
+| shared logic | src/shared/settings-schema.ts | 168 | 168 | 92 G: the colour setting "parameters" (`--par`) is used by no rule (searched in the renderer), so changing it changes nothing · 101 G: the colour setting "races and other risks" (`--flow-risk`) feeds `--risk` (styles.css:446), which no rule uses, so it changes nothing · 63: `compiler.path` can be set only in settings.toml (see Settings.tsx:10) · and from flowrun.ts:725: `run.missing` is read by nothing in the renderer, so functions TrailmakyrX could not analyse are never named on screen (G) |
 | shared logic | src/shared/symname.ts | 31 | 31 | none |
 | main process | src/main/compilers.ts | 123 | 123 | 103 and 115 are already in UI-INVENTORY.md (LIMIT and E-), so not new · 14 G: a compiler that does not answer `--version` within 5 s is passed over without a word |
 | main process | src/main/datadir.ts | 61 | 61 | none |

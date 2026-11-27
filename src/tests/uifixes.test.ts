@@ -29,7 +29,7 @@ describe('filtering lists', () => {
 
 describe('resetting all colours', () => {
   it('writes settings.toml once for the whole reset', () => {
-    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-ui-')), 'settings.toml');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-ui-')), 'settings.toml');
     fs.writeFileSync(f, '[colors.flow]\nnow = "#111111"\n[colors.code]\nkeyword = "#222222"\n');
     const s = new SettingsFile(f), spy = vi.spyOn(fs, 'renameSync');
     let writes = 0;

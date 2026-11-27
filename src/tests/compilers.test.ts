@@ -92,7 +92,7 @@ describe('the commands written for each compiler', () => {
 });
 
 describe('a compile database written for another place', () => {
-  it('is passed over when its folder no longer exists, so SkyCodeX writes its own', async () => {
+  it('is passed over when its folder no longer exists, so TrailmakyrX writes its own', async () => {
     const d = tmp(); made.push(d);
     const proj = path.join(d, 'proj'), cpp = touch(path.join(proj, 'src', 'a.cpp'), 'int main() {}\n');
     const write = (dir: string, where: string) => touch(path.join(dir, 'compile_commands.json'), JSON.stringify([{ directory: where, file: 'src/a.cpp', arguments: ['clang++', '-c', 'src/a.cpp'] }]));

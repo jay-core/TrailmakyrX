@@ -56,8 +56,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq xvfb libgtk-3-0 libnss3 libxss1 libgbm1 libasound2
-          dir=$(ls -d release/SkyCodeX-*-linux-x64)
-          timeout 360 xvfb-run -a "$dir/skycodex" --smoke "$PWD/samples/tinyhttp" --scenario boot || true
+          dir=$(ls -d release/TrailmakyrX-*-linux-x64)
+          timeout 360 xvfb-run -a "$dir/trailmakyrx" --smoke "$PWD/samples/tinyhttp" --scenario boot || true
           node src/build/check-smoke.mjs "$dir"
 
       - name: llvm-mingw pack (Windows)
@@ -89,7 +89,7 @@ jobs:
           Move-Item $top (Join-Path $packs $id)
           @{ id = $id; kind = 'toolchain'; name = 'llvm-mingw'; version = $version; bin = 'bin'; source = 'github.com/mstorsjo/llvm-mingw';
              asset = $asset.name; sha256 = $sha; bytes = 0; installedAt = (Get-Date).ToUniversalTime().ToString('o') } |
-            ConvertTo-Json | Set-Content (Join-Path $packs $id 'skycodex-pack.json') -Encoding utf8
+            ConvertTo-Json | Set-Content (Join-Path $packs $id 'trailmakyrx-pack.json') -Encoding utf8
           Write-Host "installed $id into $packs"
 
       - name: Boot check (Windows)
@@ -97,9 +97,9 @@ jobs:
         shell: pwsh
         run: |
           $dir = (Get-ChildItem release -Directory | Select-Object -First 1).FullName
-          $p = Start-Process -FilePath "$dir\SkyCodeX.exe" -ArgumentList '--smoke', "`"$PWD\samples\tinyhttp`"", '--scenario', 'boot' -PassThru
+          $p = Start-Process -FilePath "$dir\TrailmakyrX.exe" -ArgumentList '--smoke', "`"$PWD\samples\tinyhttp`"", '--scenario', 'boot' -PassThru
           if (-not $p.WaitForExit(360000)) { Stop-Process -Id $p.Id -Force; Write-Host 'the app did not finish in 6 minutes' }
-          Get-Process clangd, SkyCodeX -ErrorAction SilentlyContinue | Format-Table Id, Name
+          Get-Process clangd, TrailmakyrX -ErrorAction SilentlyContinue | Format-Table Id, Name
           node src/build/check-smoke.mjs "$dir"
 
       - name: Screenshot and logs of the check
@@ -136,5 +136,5 @@ jobs:
         run: |
           ls -la out
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "SkyCodeX ${TAG#v}" --notes "Portable builds for each system."
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "TrailmakyrX ${TAG#v}" --notes "Portable builds for each system."
           gh release upload "$TAG" out/*.zip out/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber

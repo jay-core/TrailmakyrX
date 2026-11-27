@@ -572,7 +572,7 @@ add(3.4, async () => {
   await wait(600);
   await cursorAt(menu.firstElementChild!, 0.4, 0.5, 400); await clickFx();
   menu.remove();
-  toast('link copied <span>skycodex://walk/tinyhttp/main?at=→12&amp;path=2&amp;pass=1</span>', 1700);
+  toast('link copied <span>trailmakyrx://walk/tinyhttp/main?at=→12&amp;path=2&amp;pass=1</span>', 1700);
   await wait(1400); share.remove(); hideCursor();
 });
 add(7.2, async () => {

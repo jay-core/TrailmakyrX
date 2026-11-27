@@ -14,7 +14,7 @@ import { swapPack, dropPack, type PackHost } from '../main/packjobs';
 import { readPacks, renameRetry, hashFile, MANIFEST } from '../main/packs';
 
 const made: string[] = [];
-const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-wiring-')); made.push(d); return d; };
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-wiring-')); made.push(d); return d; };
 afterAll(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 const touch = (f: string, text = '') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
 const until = async (ok: () => boolean, ms = 5000) => { for (const end = Date.now() + ms; !ok() && Date.now() < end;) await new Promise((r) => setTimeout(r, 20)); };

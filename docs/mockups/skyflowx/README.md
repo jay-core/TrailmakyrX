@@ -5,8 +5,8 @@ Real data from `samples/tinyhttp` and the machine they were made on; finding cou
 
 | File | Shows | Section |
 |---|---|---|
-| [editor-flow.png](editor-flow.png) | The real SkyCodeX on the flow tab, with the SkyFlowX button and bordered tabs | U.11 |
-| [editor-skyflowx-tab.png](editor-skyflowx-tab.png) | The real SkyCodeX with the SkyFlowX tab open: the results page | U.11, U.14 |
+| [editor-flow.png](editor-flow.png) | The real TrailmakyrX on the flow tab, with the SkyFlowX button and bordered tabs | U.11 |
+| [editor-skyflowx-tab.png](editor-skyflowx-tab.png) | The real TrailmakyrX with the SkyFlowX tab open: the results page | U.11, U.14 |
 | [button-prominent.png](button-prominent.png) | The button in every state: not started, ready, running, OFF, tab open | U.11 |
 | [toolchain-choose.png](toolchain-choose.png) | Init, Toolchain step: compiler families as toggle buttons, copies on the machine, Confirm | U.13 |
 | [toolchain-ask.png](toolchain-ask.png) | The permission window listing each exact read-only command | U.13 |

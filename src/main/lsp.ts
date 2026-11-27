@@ -106,7 +106,7 @@ export async function ensureCompileCommands(root: string, stateDir: string, comp
   const out = path.join(dir, 'compile_commands.json'), text = JSON.stringify(db, null, 1);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(out) || fs.readFileSync(out, 'utf8') !== text) atomicWrite(out, text);
-  const note = ['SkyCodeX wrote the build commands itself: folders named third_party, third-party or vendor are left out',
+  const note = ['TrailmakyrX wrote the build commands itself: folders named third_party, third-party or vendor are left out',
     sources.length >= MAX_SOURCES ? `it stopped at ${MAX_SOURCES.toLocaleString()} source files` : '', deeper ? 'folders deeper than 12 levels are left out' : '',
     !fs.existsSync(own) && headerDirs.length + 1 > 400 ? `only the first 400 of ${headerDirs.length + 1} header folders are searched` : ''].filter(Boolean).join(' · ');
   return { dir, note };

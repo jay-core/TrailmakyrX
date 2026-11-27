@@ -41,7 +41,7 @@ export default function StartWindow() {
   return (
     <div class="startv" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div class="startw" role="dialog" aria-modal="true" aria-label={t('Start')}>
-        <div class="st-top"><div class="t">SkyCodeX</div><div class="s">{t('See how your C and C++ program actually runs')}</div></div>
+        <div class="st-top"><div class="t">TrailmakyrX</div><div class="s">{t('See how your C and C++ program actually runs')}</div></div>
         <div class="st-cols">
           <div>
             <h3>{t('Open recent')}</h3>

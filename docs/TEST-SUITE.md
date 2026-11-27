@@ -1,4 +1,4 @@
-# SkyCodeX test suite: the source of testing truth
+# TrailmakyrX test suite: the source of testing truth
 
 ## 0. Status
 
@@ -15,7 +15,7 @@ Parts are written one at a time and each is approved by the user before the next
 
 ## 1. Authority and use
 
-1. This document is the only source of truth for testing SkyCodeX. Every testing action is one of the units written here, done exactly as written, recorded as written.
+1. This document is the only source of truth for testing TrailmakyrX. Every testing action is one of the units written here, done exactly as written, recorded as written.
 2. A test that is not written here is not run. If a need appears, the document is changed first (section 8), then the test is run.
 3. Before any testing action, the unit's ID is named in chat, with what it checks and why, and the commands it needs. Commands run only after the user's explicit yes.
 4. A unit is done only when it has exactly one verdict and its evidence is recorded (section 6).
@@ -33,7 +33,7 @@ These rules hold for every unit, every part and every run. A run that breaks one
 - **R7 Proven detectors.** Every detector is validated on its known-positive and known-negative samples (P1.V) before its results count. A detector that misses a known positive, or flags a known negative, is void until fixed.
 - **R8 Offline, no new dependencies, commands asked.** Everything runs offline with tools already in the repository or on the machine. No dependency is added without the user's explicit yes. No command runs without the user's explicit yes.
 - **R9 No comments.** No file written for testing contains comments.
-- **R10 Test-only hooks.** Any hook a later part needs exists only in a test build: a build made with the build-time switch `SKYCODEX_TEST_BUILD` set. Every hook has a unique name listed in the part that needs it. The shipped build is made without the switch, and its bundle is searched for every listed hook name; finding one breaks this rule.
+- **R10 Test-only hooks.** Any hook a later part needs exists only in a test build: a build made with the build-time switch `TRAILMAKYRX_TEST_BUILD` set. Every hook has a unique name listed in the part that needs it. The shipped build is made without the switch, and its bundle is searched for every listed hook name; finding one breaks this rule.
 - **R11 Test codebases removed.** Outside codebases fetched for testing (ThreadX, LLVM, RTEMS and others) and their indexes are deleted from the machine after use, with the user's yes.
 - **R12 Counts never hide.** Results are reported per unit family as checked, pass, fail, not checked and needs review. No single percentage is reported alone.
 - **R13 Findings are not fixes.** A finding never changes product code by itself. Fixes come only from the Phase 4 plan, approved by the user. A fix may come before the full run when the user approves it by name. It then carries its own test, shown failing before the change and passing after, and the full suite still runs afterwards, unchanged.
@@ -99,7 +99,7 @@ This document changes only with the user's explicit approval. Every change is da
 
 # Part 1: Code design sweep
 
-**Purpose.** Find design flaws in SkyCodeX's own code before they become behaviour: wrong layering, one capability built several ways, copied code, code nothing uses or runs, text parsing where structure exists, state with no owner or no reset, errors swallowed, results that depend on the machine or on timing, holes in typing, and undisciplined reactive UI code.
+**Purpose.** Find design flaws in TrailmakyrX's own code before they become behaviour: wrong layering, one capability built several ways, copied code, code nothing uses or runs, text parsing where structure exists, state with no owner or no reset, errors swallowed, results that depend on the machine or on timing, holes in typing, and undisciplined reactive UI code.
 
 **What Part 1 is not.** It does not judge whether the engine's results are right (Part 2), how fast or robust the app is (Part 3), how the UI renders (Part 5), or long runs (Part 6). Where a Part 1 unit can only be decided by running the app, it records the question and the later unit that answers it.
 
@@ -1085,7 +1085,7 @@ Completeness is measured, never claimed. These units run after every other unit 
 | §8 wording table, row by row | P2.S3, P2.S5, P2.S6, P2.S8.T01, P2.S8.T19, P2.X |
 | §8 the three grades | the grade rule of P2.0.3, on every fact kind |
 | §8 layers 1 to 4: the compiler, generic rules, library tables, summaries up the call graph | P2.S5, P2.S5.T22–T24, P2.L |
-| §8 layer 5: project rules (`.skycodex`) | built? |
+| §8 layer 5: project rules (`.trailmakyrx`) | built? |
 | §8 the configuration analysed; inactive regions | P2.S1.T03, P2.S2.T08, P2.S2.T26 |
 | §8 testing against LLVM's own analysis | P2.X.13 |
 | §8b each analysis | P2.S8, P2.S9, P2.S2.T16 |
@@ -1136,7 +1136,7 @@ Completeness is measured, never claimed. These units run after every other unit 
 
 # Part 3: Execution integrity and speed
 
-**Purpose.** Find where SkyCodeX waits for ever, blocks, leaks, loses or corrupts data, leaves processes behind, fails to recover, or runs slower than its contract, and give every later change the run-time half of R2: the same behaviour, no slower.
+**Purpose.** Find where TrailmakyrX waits for ever, blocks, leaks, loses or corrupts data, leaves processes behind, fails to recover, or runs slower than its contract, and give every later change the run-time half of R2: the same behaviour, no slower.
 
 **What Part 3 is not.** It does not judge whether facts are right (Part 2) or how they are drawn (Part 5), and it does not run for hours (Part 6). It measures the app from outside where it can, and through the hooks of P3.0.7 where it cannot.
 
@@ -1158,7 +1158,7 @@ Product code (section 3) is 95 files, listed by command on 2026-11-12, 16,768 li
 Every measured run records: the machine, the OS and its version, the CPU, the memory, the disk and the free space on it, and the versions of Electron, Node, Chromium and clangd. Each condition is named:
 - **GPU on / GPU off.** GPU off is a start with `--disable-gpu`.
 - **Cold / kept.** Cold: the fixture's clangd index, `data/state/compile-db`, `data/state/flow-kept` and `data/state/changes` are emptied first. Kept: the state the cold run left.
-- **Power.** On mains power with the power saver off, unless the unit names the battery case (`SKYCODEX_BATTERY=1`).
+- **Power.** On mains power with the power saver off, unless the unit names the battery case (`TRAILMAKYRX_BATTERY=1`).
 
 ### P3.0.4 Timing rules
 1. Times in the window come from `performance.now()`, and times in the main process from `process.hrtime.bigint()`.
@@ -1404,7 +1404,7 @@ Every rendering unit runs on each of these conditions, unless it names fewer:
 - **Interface scale (`ui.scale`):** 0.75, 1, 2.
 - **Code size (`font.size`):** 9, 13, 24.
 - **Typefaces:** code in ArX F1 and in one wide installed monospace font; interface in Selawik and in one installed proportional font.
-- **Modes:** high contrast on and off; reduced motion on and off; battery saver on (`SKYCODEX_BATTERY=1`); GPU on and off.
+- **Modes:** high contrast on and off; reduced motion on and off; battery saver on (`TRAILMAKYRX_BATTERY=1`); GPU on and off.
 
 Fixtures: `samples/tinyhttp`; `samples/engine-traps/`; ThreadX (with the user's yes; removed after, R11); and a generated sample with identifiers of 200 characters, file paths of 300 characters and calls nested 30 deep.
 
@@ -1530,7 +1530,7 @@ Added 2026-11-15 for the loading bar the user chose from mock-ups that day (five
 
 # Part 6: The 24-hour run, compressed
 
-**Purpose.** Show that a full day of heavy use, run in minutes, leaves SkyCodeX as it started. That means: memory, handles, timers, listeners, child processes and files on disk do not grow without bound; nothing gets slower; the facts and the pictures do not drift; nothing typed is lost or corrupted; and the app stops and starts again cleanly at the end.
+**Purpose.** Show that a full day of heavy use, run in minutes, leaves TrailmakyrX as it started. That means: memory, handles, timers, listeners, child processes and files on disk do not grow without bound; nothing gets slower; the facts and the pictures do not drift; nothing typed is lost or corrupted; and the app stops and starts again cleanly at the end.
 
 **What Part 6 is not.** Part 2 checks whether a fact is right, Part 3 whether one action is robust and fast, and Part 5 how one moment is drawn. Part 6 uses their units as checkpoints during the day and compares the checkpoints with each other.
 
@@ -1625,7 +1625,7 @@ A change to any of these values needs the user's approval (section 8). Counts (M
 ## P6.S Set-up and isolation
 **Severity (group):** S2. A fail of P6.S.1, P6.S.4 or P6.S.5 also voids the day.
 - **P6.S.1 Its own data folder.** Check: the data folder the copy reports, and whether it fell back (`src/main/datadir.ts:49–54`). Pass: `tools/sweep/part6/app/data/`, with no fallback. With a fallback, the copy would write into the system's app-data folder, which may be the user's.
-- **P6.S.2 The user's data untouched.** Instances: every other SkyCodeX data folder on the machine, found by the rule of `datadir.ts`: the repository's `data/` (leaving out `data/logs/sweep/`, where reports go), the `data` folder beside every other SkyCodeX app found, and the system app-data `SkyCodeX` folder. Check: a content hash of each, before the day and after it. Pass: equal.
+- **P6.S.2 The user's data untouched.** Instances: every other TrailmakyrX data folder on the machine, found by the rule of `datadir.ts`: the repository's `data/` (leaving out `data/logs/sweep/`, where reports go), the `data` folder beside every other TrailmakyrX app found, and the system app-data `TrailmakyrX` folder. Check: a content hash of each, before the day and after it. Pass: equal.
 - **P6.S.3 Samples untouched.** Check: the R1 hash before and after. Pass: equal.
 - **P6.S.4 The day as written.** Check: the log of actions the `day` scenario writes, against Table P6-1 and the seed. Pass: every action of every round was carried out, in the seeded order. An action that could not be carried out is recorded with its reason, and is never skipped silently (R5).
 - **P6.S.5 One start for the whole day.** Check: the process IDs of the main process and of the main window's page process, from the start to the end of round 24. Pass: unchanged. A hidden restart, or a page reloaded after a crash (entry E24), would hide growth.
@@ -1703,7 +1703,7 @@ A change to any of these values needs the user's approval (section 8). Counts (M
 |---|---|---|
 | 2026-11-09 | Created: authority, integrity rules, terms, unit format, running, records, severity, change rules, and Part 1 in full. | The user asked for one source of testing truth, written part by part, starting with Part 1. |
 | 2026-11-09 | Part 1 approved by the user. | — |
-| 2026-11-09 | R1 now allows test-support files (`tools/sweep/`, `samples/engine-traps/`, `src/tests/`, the checks layer, test-only hooks) and leaves them out of its hash; R10 now names the test-build switch `SKYCODEX_TEST_BUILD` and requires each hook to be listed by name. | Part 2 needs a dump scenario in the checks layer, trap fixtures and two hooks; without this change R1 would forbid them. Waiting for the user's approval with Part 2. |
+| 2026-11-09 | R1 now allows test-support files (`tools/sweep/`, `samples/engine-traps/`, `src/tests/`, the checks layer, test-only hooks) and leaves them out of its hash; R10 now names the test-build switch `TRAILMAKYRX_TEST_BUILD` and requires each hook to be listed by name. | Part 2 needs a dump scenario in the checks layer, trap fixtures and two hooks; without this change R1 would forbid them. Waiting for the user's approval with Part 2. |
 | 2026-11-09 | Part 2 written: contract, truth sources, 30 fact kinds with equality rules, fact dump, scoring, fixture rules, truth validation, traps for ten engine stages, run invariants, same results everywhere, transformations, generated programs, real code against clang, completion. | The user approved Part 1 and asked for Part 2. |
 | 2026-11-09 | Part 2 approved by the user, with the change to R1 and R10. | — |
 | 2026-11-09 | Coverage audit of Part 2. Contract widened to sections 3, 3c, 4, 5, 7 and 10, with a rule for sections that disagree (P2.0.1 item 4). F1, F11 and F12 corrected to the wording of section 8; a grade rule on every fact; fact kinds F31 to F39; severity S3 for a fact true on every run but weaker than the contract. Hooks gathered in P2.0.7, adding `hook.noIndex` and `hook.analyserStamp`; fixture rule 4 now excepts P2.S2.T31. New traps: P2.S1.T12–T14, P2.S2.T25–T36, P2.S3.T21–T24, P2.S5.T17–T24, P2.S6.T12–T19, P2.S8.T10–T20, P2.S9.T06–T11. New invariants P2.S4.I8, P2.S4.I9 and P2.S8.I5; P2.S8.I4 now exact per level. P2.S5.T13 and P2.S5.T14 expectations corrected to section 8. New stages P2.S11 (stepping) and P2.S12 (programs); new families P2.L (library tables) and P2.I (pictures before the build settles); P2.X.10 to P2.X.13 added; P2.X.1 corrected for definitions compiled through an include. P2.C (coverage closure) added with Table P2-2 and the limits of Part 2. P2.Z updated. | The user asked, when approving Part 2, for confirmation that it covers everything that can be covered. Reading the contract and the engine's code against Part 2 found gaps; P2.C makes completeness measured instead of claimed. Waiting for the user's approval. |

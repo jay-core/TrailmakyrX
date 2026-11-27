@@ -1,4 +1,4 @@
-# SkyCodeX: findings from reading the code
+# TrailmakyrX: findings from reading the code
 
 ## Status
 
@@ -241,7 +241,7 @@
 | G5 | `src/renderer/smoke.ts:48–52`, `87`, `254`, `909`, `1461` | A wait that runs out returns false and the scenario carries on. | P4.S.3 |
 | G6 | `src/renderer/probe.ts:50–51`, `101–131` | Probe records with no check pass when the function does not throw. | P4.S.4 |
 | G7 | `src/renderer/smoke.ts:36`, `46`, `src/renderer/probe.ts:58`, `454` | Frame limit 25 ms, long tasks up to 250 ms counted as fine, and reduced motion for the whole probe: none matches the suite's 16.7 ms. | P4.S.5 |
-| G8 | `src/tests/exits.test.ts:48–49` | A fixed absolute path into an old session's temporary folder; when it is missing the test returns with no assertion and passes. The path holds the user's home-folder name, in a public repository. **Confirmed and fixed 2026-11-13** (fix 4, approved by the user): the test takes ThreadX from `SKYCODEX_TEST_THREADX` and is skipped with that reason when it is absent; before, vitest listed it as passed with the folder missing; after, as skipped; run against ThreadX 6.5.2 it passes. The path is gone from the test file, but stays in the git history. | P4.T.2, P4.T.5 |
+| G8 | `src/tests/exits.test.ts:48–49` | A fixed absolute path into an old session's temporary folder; when it is missing the test returns with no assertion and passes. The path holds the user's home-folder name, in a public repository. **Confirmed and fixed 2026-11-13** (fix 4, approved by the user): the test takes ThreadX from `TRAILMAKYRX_TEST_THREADX` and is skipped with that reason when it is absent; before, vitest listed it as passed with the folder missing; after, as skipped; run against ThreadX 6.5.2 it passes. The path is gone from the test file, but stays in the git history. | P4.T.2, P4.T.5 |
 | G15 | `src/tests/fixtures/*-flow.json` (all 10) | Found 2026-11-13 while checking fix 4: the recorded clangd answers hold the absolute paths of the machine they were recorded on, 3,091 times in all, so the user's home-folder name is in all 10 files, and all 10 are committed in a public repository. Rewriting the fixtures removes it from new commits only; removing it from the history would rewrite the published history, which is the user's decision. Not fixed. | P4.F.1 |
 | G9 | `src/tests/engine.test.ts:16`, `41`, `compilers.test.ts:137`, `packs.test.ts:143` | Tests skipped when clangd or an environment variable is missing; `npm test` still succeeds. | P4.T.2 |
 | G10 | `src/tests/engine.test.ts:12` | Runs the sample's `build.sh`, which writes into `samples/`. | P4.T.6 |
@@ -330,7 +330,7 @@ day. None is fixed. No unit of `docs/TEST-SUITE.md` covers them yet.
 | X9 | Every square is built whatever the size | The grid makes one element per row × column, filled or empty. This is why a size limit exists at all; showing the full grid at any size needs only the visible part built (P5.L.3). | `GridView.tsx:417–446` |
 
 **The probe on ThreadX, 2026-11-13.** It ran for 180 minutes and was ended by the app's own limit
-(`data/logs/skycodex.log`: "smoke: timed out after 180 minutes"), so it wrote no report. It had walked three
+(`data/logs/trailmakyrx.log`: "smoke: timed out after 180 minutes"), so it wrote no report. It had walked three
 programs and saved 12 failure screenshots, the most it keeps, in the first 5 minutes. The user used the probe's
 window while it ran. What stopped it from finishing is not known.
 

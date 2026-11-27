@@ -1,4 +1,4 @@
-# SkyCodeX UI: every fixed value, placement pattern and missing case, line by line
+# TrailmakyrX UI: every fixed value, placement pattern and missing case, line by line
 
 Re-counted 2026-11-13 for review with the user; open points closed the same day. Replaces the counts of
 UI-GENERALIZATION.md §4. Nothing in the code has changed.
@@ -474,7 +474,7 @@ scrolling, the first five with number keys (`main.ts:171` with `:172` and `Start
 compare with, 40 at a time with "show older" (`main.ts:234`); 100 clang and clangd releases, 30 of rust-analyzer and
 Rust (`packs.ts:78`, `langpacks.ts:95`, `:108`). Engine: a one-line function definition counts as a function for the
 preview (`lsp.ts:232`); the two colour settings no rule used are removed (`settings-schema.ts:92`, `:101`); compilers
-that did not answer within 5 s are listed in the compiler window (`compilers.ts:14`); when SkyCodeX writes the build
+that did not answer within 5 s are listed in the compiler window (`compilers.ts:14`); when TrailmakyrX writes the build
 commands itself, the compiler window says third_party, third-party and vendor folders are left out (`main/lsp.ts:67`)
 and names any limit reached: 20,000 sources, 12 folder levels, 400 header folders (`:69`, `:74`, `:99`). Checks against
 club 5: default, compiler and programs smoke 0 fields different; rules 24 of 24 programs, every count the same, no
@@ -1002,7 +1002,7 @@ list above. Each is from reading only; none was seen in the running app. Codes a
 | `main/files.ts:60` | build, out, cmake-build-…, third_party, external and vendor are skipped in "find a file" and the folder search, with no word |
 | `main/compilers.ts:14` | a compiler that does not answer `--version` within 5 s is passed over without a word |
 | `main/langpacks.ts:40` | when the server gives no size, it is taken as 0 (used at 115 and 130); how the pack list shows it was not traced |
-| `main/lsp.ts:67` | third_party, third-party and vendor are left out of the compile database SkyCodeX writes, so clangd does not understand their files |
+| `main/lsp.ts:67` | third_party, third-party and vendor are left out of the compile database TrailmakyrX writes, so clangd does not understand their files |
 | `main/packs.ts:40` | an installed pack whose manifest cannot be read is left out of the list without a word |
 | `main/packs.ts:144` | the free-space message rounds up to whole gigabytes: a pack needing 50 MB "needs about 1 GB" |
 | `shared/gridmodel.ts:20` | a call back into a function still running (`recursive`, flowrun.ts:719) is drawn as an ordinary call: neither the square nor the row says so (seen in the app 2026-11-14 on recursion-direct and recursion-mutual) |
@@ -1789,7 +1789,7 @@ files it skipped.
 | `main/main.ts:623` | OUT | 1.3 | if (!dbg.isAttached()) dbg.attach('1.3'); |
 | `main/main.ts:625` | OUT | 500 | await dbg.sendCommand('Profiler.setSamplingInterval', { interval: 500 }); |
 | `main/main.ts:637` | OUT | 100 | setTimeout(() => app.quit(), 100); |
-| `main/main.ts:646` | OUT |  | ...(process.platform === 'darwin' ? [{ label: 'SkyCodeX', submenu: [{ role: 'about' }, { type: 'separator' },… |
+| `main/main.ts:646` | OUT |  | ...(process.platform === 'darwin' ? [{ label: 'TrailmakyrX', submenu: [{ role: 'about' }, { type: 'separator' },… |
 | `main/main.ts:648` | OUT |  | cmd('newFile', 'New File', 'CmdOrCtrl+N'), cmd('openFile', 'Open File…', 'CmdOrCtrl+Shift+O'), cmd('openFolde… |
 | `main/main.ts:649` | OUT |  | { type: 'separator' }, cmd('save', 'Save', 'CmdOrCtrl+S'), cmd('saveAs', 'Save As…', 'CmdOrCtrl+Shift+S'), cm… |
 | `main/main.ts:653` | OUT |  | { label: 'Go', submenu: [cmd('quickOpen', 'Quick Open…', 'CmdOrCtrl+P'), cmd('goToSymbol', 'Go to Symbol…', '… |

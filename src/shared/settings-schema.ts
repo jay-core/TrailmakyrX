@@ -123,7 +123,7 @@ function tomlValue(v: unknown): string {
 
 export function defaultFileText(): string {
   const lines = [
-    '# SkyCodeX settings — save to apply. Delete a line to get its default back.',
+    '# TrailmakyrX settings — save to apply. Delete a line to get its default back.',
     '# Every option is listed here with its default value.',
   ];
   for (const sec of SECTIONS) {

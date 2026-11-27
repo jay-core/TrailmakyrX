@@ -8,7 +8,7 @@ import * as settingsFile from '../main/settings';
 import { loadSettings, setSetting } from '../main/settings';
 
 const made: string[] = [];
-const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-main-')); made.push(d); return d; };
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-main-')); made.push(d); return d; };
 afterAll(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 const posix = process.platform !== 'win32';
 const until = async (ok: () => boolean, ms = 5000) => { for (const end = Date.now() + ms; !ok() && Date.now() < end;) await new Promise((r) => setTimeout(r, 20)); };
@@ -83,7 +83,7 @@ describe('the connection to clangd', () => {
     } finally { if (alive()) process.kill(pid, 'SIGKILL'); }
   }, 10000);
 
-  it.runIf(posix)('each client keeps its own note about a database SkyCodeX wrote, and a new start clears it', async () => {
+  it.runIf(posix)('each client keeps its own note about a database TrailmakyrX wrote, and a new start clears it', async () => {
     const d = tmp(), state = path.join(d, 'state'), args = path.join(d, 'args.txt');
     const gen = path.join(d, 'gen'), own = path.join(d, 'own');
     touch(path.join(gen, 'a.cpp'), 'int main() {}\n');
@@ -116,7 +116,7 @@ describe('the connection to clangd', () => {
   }, 15000);
 });
 
-describe('the project scan for a database SkyCodeX writes itself', () => {
+describe('the project scan for a database TrailmakyrX writes itself', () => {
   it('does not hold the main process: it answers through a promise, with the same lists as before', async () => {
     const r = tmp();
     for (const f of ['a.c', 'z.cpp', 'inc.h', 'src/b.cc', 'src/b.h', 'src/deep/c.cxx', '.git/x.c', 'vendor/v.c', 'node_modules/n.c', 'include/only.hpp']) touch(path.join(r, f));

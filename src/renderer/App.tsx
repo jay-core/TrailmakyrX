@@ -42,7 +42,7 @@ export default function App() {
     applySettings(s.settings, s.problems);
     api.settings.onChange((x: any) => applySettings(x.settings, x.problems));
     api.fs.onChange((paths) => { for (const p of paths) { invalidateText(p); invalidateFlowText(p); invalidateSeqText(p); forgetDefinitionsIn(p); onDiskChange(p); } refreshTree(); });
-    api.fs.onWatchStopped((why) => flash(`changes made outside SkyCodeX are no longer noticed in this folder (${why}) · open the folder again to retry`, 8000));
+    api.fs.onWatchStopped((why) => flash(`changes made outside TrailmakyrX are no longer noticed in this folder (${why}) · open the folder again to retry`, 8000));
     if (s.problems.length) flash(`settings.toml: ${s.problems[0].message}${s.problems.length > 1 ? ` (+${s.problems.length - 1} more)` : ''}`, 8000);
     if ((i as any).fallbackReason) flash((i as any).fallbackReason, 12000);
     if ((i as any).smoke && (i as any).scenario === 'start') { setStartOpen(true); return; }

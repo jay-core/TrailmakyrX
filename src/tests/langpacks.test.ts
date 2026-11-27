@@ -97,7 +97,7 @@ describe('using packs', () => {
     expect(env.PIP_CACHE_DIR.startsWith(path.join(dir, 'python-3.13.9'))).toBe(true);
     expect(goEnv('/p').GOTOOLCHAIN).toBe('local');
   });
-  it('runs Pyright with SkyCodeX\'s own Node.js and tells it which Python to use', () => {
+  it('runs Pyright with TrailmakyrX\'s own Node.js and tells it which Python to use', () => {
     const dir = tmp();
     fakeManifest(dir, 'pyright-1.1.414', 'pyright', '1.1.414', '.');
     fakeManifest(dir, 'python-3.13.9', 'python', '3.13.9');

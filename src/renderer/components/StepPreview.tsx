@@ -225,7 +225,7 @@ export default function StepPreview() {
                   <button class="chip" title="the previous junction in the run" onClick={() => junctionNav.next?.(-1)}>◆ previous</button>
                   <button class="chip" title="the next junction in the run" onClick={() => junctionNav.next?.(1)}>◆ next junction</button>
                 </div>
-                <div class="src">every fact from the parser and SkyCodeX’s analyses · Esc or a step returns to the step</div>
+                <div class="src">every fact from the parser and TrailmakyrX’s analyses · Esc or a step returns to the step</div>
               </div>
             </div>
           </>
@@ -284,7 +284,7 @@ export default function StepPreview() {
                   <span>findings</span><span>{cd().findings.length ? cd().findings.join(' · ') : 'none'}</span>
                   <span>across</span><span>{cd().across}</span>
                 </div></Sec>
-                <div class="src">every fact from clangd, the parser or SkyCodeX’s analyses · click a call to go to its step</div>
+                <div class="src">every fact from clangd, the parser or TrailmakyrX’s analyses · click a call to go to its step</div>
               </div>
             </div>
           </>

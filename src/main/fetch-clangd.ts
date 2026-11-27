@@ -28,7 +28,7 @@ async function main() {
     zip = path.join(tools, pin.asset);
     const url = `https://github.com/clangd/clangd/releases/download/${CLANGD_VERSION}/${pin.asset}`;
     console.log(`downloading ${url}`);
-    const res = await fetch(url, { headers: { 'User-Agent': 'SkyCodeX' } });
+    const res = await fetch(url, { headers: { 'User-Agent': 'TrailmakyrX' } });
     if (!res.ok || !res.body) throw new Error(`download failed (${res.status})`);
     await pipeline(Readable.fromWeb(res.body as any), fs.createWriteStream(zip));
   }

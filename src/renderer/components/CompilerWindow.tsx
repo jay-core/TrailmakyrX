@@ -122,7 +122,7 @@ export default function CompilerWindow() {
               <div class="csub">{engineLabel(i())}{i().active ? ` · ${i().active}` : ''}</div>
               <div class="copts">
                 <Opt on={i().setting === 'auto'} label="automatic" note="inbuilt, else the system's" onPick={() => useEngine('auto')} />
-                <Opt on={i().setting === 'inbuilt'} disabled={!i().inbuilt} label="inbuilt" note={i().inbuilt ? `clangd ${i().inbuilt!.version ?? ''} · ships with SkyCodeX` : 'this build has none (npm run fetch-clangd)'} onPick={() => useEngine('inbuilt')} />
+                <Opt on={i().setting === 'inbuilt'} disabled={!i().inbuilt} label="inbuilt" note={i().inbuilt ? `clangd ${i().inbuilt!.version ?? ''} · ships with TrailmakyrX` : 'this build has none (npm run fetch-clangd)'} onPick={() => useEngine('inbuilt')} />
                 <Opt on={i().setting === 'system'} disabled={!i().system} label="system" note={i().system ? `clangd ${i().system!.version ?? '?'} · ${i().system!.path}` : 'none found on this machine'} onPick={() => useEngine('system')} />
                 <For each={i().packs.filter((p) => p.clangd)}>{(p) => (
                   <Opt on={i().setting === `pack:${p.id}`} label={`pack · ${p.id}`} note={p.kind === 'toolchain' ? 'the clangd inside this toolchain' : 'language pack'} onPick={() => useEngine(`pack:${p.id}`)} />
@@ -225,7 +225,7 @@ export default function CompilerWindow() {
                 <div class="cconfirm">
                   <div>Download <b>{c().r.asset}</b> ({c().r.size ? mb(c().r.size) : 'size not published'}) from {c().r.source}?</div>
                   <div class="dim">It goes into {i().packsDir}{c().replaces ? `, replacing ${c().replaces}` : ''} and needs about {mb(c().r.size * (c().r.format === 'zip' ? 4 : 7))} free.
-                    It is checked against the {c().r.sha512 ? 'SHA-512 the npm registry' : 'SHA-256 ' + (c().r.source.startsWith('github') ? 'GitHub' : c().r.source)} publishes for it and unpacked by SkyCodeX itself — no installer runs, and nothing outside that folder or in your environment changes.{c().r.note ? ` Note: ${c().r.note}.` : ''}</div>
+                    It is checked against the {c().r.sha512 ? 'SHA-512 the npm registry' : 'SHA-256 ' + (c().r.source.startsWith('github') ? 'GitHub' : c().r.source)} publishes for it and unpacked by TrailmakyrX itself — no installer runs, and nothing outside that folder or in your environment changes.{c().r.note ? ` Note: ${c().r.note}.` : ''}</div>
                   <div class="crow"><button class="barbtn" onClick={() => install(c().r, c().replaces)}>download and install</button><button class="lnk" onClick={() => setConfirm(null)}>cancel</button></div>
                 </div>
               )}</Show>

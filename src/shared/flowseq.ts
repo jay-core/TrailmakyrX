@@ -306,13 +306,14 @@ export function chapters(s: Seq): Chapter[] {
 export function encodeWalk(entry: string, trail: StepState[], keep = 40, notes: Record<number, string> = {}): string {
   const states = trail.slice(-keep).map((t) => [t.at, ...Object.entries(t.passes).filter(([, p]) => p > 1).map(([f, p]) => `${f}-${p}`)].join('.'));
   const ns = Object.entries(notes).filter(([, t]) => t.trim()).map(([it, t]) => `${it}:${encodeURIComponent(t)}`).join(',');
-  return `skycodex:walk?entry=${encodeURIComponent(entry)}&at=${states.join(',')}${ns ? `&notes=${encodeURIComponent(ns)}` : ''}`;
+  return `trailmakyrx:walk?entry=${encodeURIComponent(entry)}&at=${states.join(',')}${ns ? `&notes=${encodeURIComponent(ns)}` : ''}`;
 }
 export function decodeWalk(s: Seq, text: string): { entry: string; trail: StepState[]; notes: Record<number, string> } | null {
   try { return decodeWalkText(s, text); } catch { return null; }
 }
+export const isWalkLink = (text: string) => /^(?:trailmakyrx|skycodex):walk\?/.test(text.trim());
 function decodeWalkText(s: Seq, text: string): { entry: string; trail: StepState[]; notes: Record<number, string> } | null {
-  const m =/^skycodex:walk\?entry=([^&]*)&at=([\d.,-]+)(?:&notes=([^&]*))?$/.exec(text.trim());
+  const m =/^(?:trailmakyrx|skycodex):walk\?entry=([^&]*)&at=([\d.,-]+)(?:&notes=([^&]*))?$/.exec(text.trim());
   if (!m) return null;
   const trail: StepState[] = [];
   for (const part of m[2].split(',')) {

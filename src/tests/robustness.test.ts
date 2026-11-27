@@ -21,7 +21,7 @@ function tarEntry(name: string, type: '0' | '2', body = '', link = ''): Buffer {
 
 describe('unpacking an archive', () => {
   it('never writes outside its folder through a chain of links (p → ., then p/q → ../z)', async () => {
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-unpack-')), dest = path.join(base, 'dest');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-unpack-')), dest = path.join(base, 'dest');
     fs.mkdirSync(dest);
     try {
       const tar = Buffer.concat([tarEntry('p', '2', '', '.'), tarEntry('p/q', '2', '', '../z'), tarEntry('p/q/evil', '0', 'x'), Buffer.alloc(1024)]);
@@ -33,7 +33,7 @@ describe('unpacking an archive', () => {
   });
 
   it('keeps the links toolchains use (clang++ → clang, ../lib/x)', async () => {
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'skycodex-unpack-')), dest = path.join(base, 'dest');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'trailmakyrx-unpack-')), dest = path.join(base, 'dest');
     fs.mkdirSync(dest);
     try {
       const tar = Buffer.concat([tarEntry('t/bin/clang', '0', 'c'), tarEntry('t/bin/clang++', '2', '', 'clang'), tarEntry('t/lib/x', '0', 'l'), tarEntry('t/bin/x', '2', '', '../lib/x'), Buffer.alloc(1024)]);
@@ -50,7 +50,7 @@ describe('a language server that cannot start', () => {
     const logs: string[] = [];
     const c = new LspClient(() => {}, (l) => logs.push(l));
     const t0 = Date.now();
-    await expect(c.startServer('/nonexistent/skycodex-test/clangd', [], process.cwd())).rejects.toThrow(/failed to start|not running/);
+    await expect(c.startServer('/nonexistent/trailmakyrx-test/clangd', [], process.cwd())).rejects.toThrow(/failed to start|not running/);
     expect(Date.now() - t0).toBeLessThan(5000);
     await new Promise((r) => setTimeout(r, 100));
     expect(c.running).toBe(false);

@@ -85,7 +85,7 @@ function Combo(props: { value: string; load: () => Promise<Opt[]>; onPick: (v: s
 
 const fontOpts = (monoFirst: boolean) => async (): Promise<Opt[]> => {
   const all = await installedFonts();
-  const g = (f: FontFamily) => (f.bundled ? 'bundled with skycodex' : !monoFirst ? 'installed' : f.mono ? 'monospace' : 'other installed fonts');
+  const g = (f: FontFamily) => (f.bundled ? 'bundled with trailmakyrx' : !monoFirst ? 'installed' : f.mono ? 'monospace' : 'other installed fonts');
   const order = (f: FontFamily) => (f.bundled ? 0 : !monoFirst || f.mono ? 1 : 2);
   return [...all].sort((a, b) => order(a) - order(b)).map((f) => ({ value: f.name, label: f.name, group: g(f), font: true }));
 };
@@ -250,7 +250,7 @@ export default function Settings() {
   return (
     <div class="set" ref={el} role="dialog" aria-label="settings">
       <div class="si" style={{ display: 'flex' }}>
-        <span class="app-title">SKYCODEX</span><span style={{ flex: 1 }} />
+        <span class="app-title">TRAILMAKYRX</span><span style={{ flex: 1 }} />
         <button class="chip" style={{ 'font-size': '14px' }} onClick={() => { openFile(info()!.settingsFile); close(); }}>{t('open settings.toml')}</button>
         <button class="chip" style={{ 'font-size': '14px', 'margin-left': '24px' }} onClick={close}>{t('close · esc')}</button>
       </div>
