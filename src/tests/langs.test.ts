@@ -62,7 +62,7 @@ describe('a command for headers clang cannot recognise', () => {
     expect(c.workingDirectory).toBe(path.join(r, 'build'));
   });
   it('splits shell commands with quotes', () => {
-    expect(splitCommand(`c++ -DNAME="a b" '-I/x y' -c f.cpp`)).toEqual(['c++', '-DNAME=a b', '-I/x y', '-c', 'f.cpp']);
+    expect(splitCommand(`c++ -DNAME="a b" '-I/x y' -c f.cpp`, 'linux')).toEqual(['c++', '-DNAME=a b', '-I/x y', '-c', 'f.cpp']);
     expect(flagsOf(['cc', '-xc++', '-o', 'a.o', '-c', 'a.cpp', '-O2'], 'a.cpp')).toEqual(['-O2']);
   });
 });

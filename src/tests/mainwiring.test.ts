@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { lockNavigation, loadPage } from '../main/windows';
 import { exportCommit, rootPattern } from '../main/changes';
 import { watchTree } from '../main/watch';
-import { listFilesAsync, FolderLists, statAll } from '../main/files';
+import { listFilesAsync, FolderLists, statAll, slashPath } from '../main/files';
 import { searchFolder } from '../main/search';
 import { buildTargets } from '../main/targets';
 import { swapPack, dropPack, type PackHost } from '../main/packjobs';
@@ -121,7 +121,7 @@ describe('lists of a folder\'s files', () => {
     const r = tree();
     const spy = vi.spyOn(fs, 'readdirSync');
     try {
-      expect(await listFilesAsync(r)).toEqual(['a/x.h', 'a/y.txt', 'c/d/e.cpp', 'b.c'].map((f) => path.join(r, f)));
+      expect(await listFilesAsync(r)).toEqual(['a/x.h', 'a/y.txt', 'c/d/e.cpp', 'b.c'].map((f) => slashPath(path.join(r, f))));
       spy.mockClear();
       await listFilesAsync(r);
       expect(spy).not.toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe('lists of a folder\'s files', () => {
       expect(spy.mock.calls.length).toBe(n);
       touch(path.join(r, 'a', 'new.c'));
       lists.changed();
-      expect(await lists.get(r, 'sources')).toContain(path.join(r, 'a', 'new.c'));
+      expect(await lists.get(r, 'sources')).toContain(slashPath(path.join(r, 'a', 'new.c')));
       lists.stopped();
       await lists.get(r, 'sources');
       const m = spy.mock.calls.length;

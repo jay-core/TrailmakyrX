@@ -9,7 +9,7 @@ export const gitOut = (root: string, args: string[]) => new Promise<string>((res
 
 async function exportNow(changes: string, root: string, sha: string): Promise<{ dir: string; tree: string }> {
   const top = (await gitOut(root, ['rev-parse', '--show-toplevel'])).trim();
-  const rel = path.relative(fs.realpathSync(top), fs.realpathSync(root));
+  const rel = path.relative(fs.realpathSync.native(top), fs.realpathSync.native(root));
   const dir = path.join(changes, createHash('sha1').update(`${top}\n${rel}\n${sha}`).digest('hex').slice(0, 16)), tree = path.join(dir, 'tree');
   if (!fs.existsSync(path.join(dir, 'done'))) {
     fs.rmSync(dir, { recursive: true, force: true });
