@@ -68,6 +68,14 @@ describe('grid arrow routes', () => {
     expect(b!.pts[b!.pts.length - 1].y).toBe(at(3, 4).y + 7);
     expect(crosses(a!.pts, filled) || crosses(b!.pts, filled)).toBe(false);
   });
+  it('several calls into one square whose numbers sit side by side each end above their own number', () => {
+    const filled: [number, number][] = [[0, 0], [2, 2]], ws = [0, 1, 2].map((k) => want('call', [0, 0], [2, 2], 0, k));
+    const rs = routeAll(grid(4, 4, filled), ws), ends = rs.map((r) => r!.pts[r!.pts.length - 1]);
+    expect(rs.every((r) => r!.enter === 'top')).toBe(true);
+    expect(ends.map((e) => e.y)).toEqual([cell(2, 2).y - 1, cell(2, 2).y - 1, cell(2, 2).y - 1]);
+    expect(new Set(ends.map((e) => e.x)).size).toBe(3);
+    expect(ends.map((e) => e.x)).toEqual([0, 1, 2].map((k) => at(2, 2, k).x + 7));
+  });
   it('neighbouring squares with no room between them use top or bottom sides', () => {
     const filled: [number, number][] = [[0, 1], [1, 1]], [r] = routeAll(grid(3, 3, filled), [want('in', [0, 1], [1, 1])]);
     expect(r).not.toBeNull();

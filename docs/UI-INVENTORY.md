@@ -2381,3 +2381,31 @@ files it skipped.
 | `shared/settings-schema.ts:133` | OUT | 18 14 | lines.push('${name.padEnd(18)}= ${tomlValue(d.default).padEnd(14)} # ${d.doc}'); |
 | `shared/symname.ts:14` | OUT |  | const head = s.slice(0, i); |
 | `shared/symname.ts:15` | OUT |  | return /operator\s*$/.test(head) && s.slice(i, i + 2) === '()' ? s.slice(0, i + 2) : head; |
+
+## 7. Flow UI polish S1–S12 (2026-11-26 and 2026-11-27)
+
+Done in steps, each checked with the runs that cover its code, then once in full at S11 (build, three smoke runs, 24-program rules sweep). Baseline before S1: sweep `polish0`; full run after S10: sweep `polish11`.
+
+| Step | Commit | What changed | Checked by |
+|---|---|---|---|
+| S1 | ac11a5b | Grid: a click on the current step in an open square closes it; another step goes there and keeps it open | smoke `gridStepClose` |
+| S2 | ba58f26 | Preview: one connector per pane, kept as a chain from the source; a card chosen directly is pinned; a call scrolled out sideways still draws its connector from the pane edge | smoke `chainConnectors` (2), `chainSideways`, `connectorAfterClickElsewhere` (0) |
+| S3 | 69b709b | Tabs: gap after "folder" with an "n open ▾" list of every open file; source tabs smaller, grouped under a thin top line | smoke `tabStrip` |
+| S4–S5 | 2bfa312 | One shared scrolling `Lane` (hover ‹ › boxes, wheel, glide); lane 1 drawn once for both views (restart flow, play, step, speed, entry box with menu, metro/grid, point to step, magnifier, how often, export) at fixed positions; grid hover tag fades; one click on a square goes to its step | unit tests `lane.test.ts`; smoke `lane1Fixed` (9 controls, identical x after 30 steps, play and view switch) |
+| S6 | ed840a2 | Headings of both views as one-line lanes: the step and its numbers in lane 2, tools then legends below; findings and share menus open outside the lane | smoke `lanesOneLine` at normal size and 900×700, box `dy`/`edge` 0 px; sweep rule W 12 → 0 |
+| S7 | b46027e | Metro: five headed columns with draggable dividers; widths kept; double-click fits a column to its text | smoke `metroColumns` (heading vs cells 0 px) |
+| S8 | 486794a | Grid headings as lanes: every ƒ on one line with names below; side heading as file, ƒ and name columns; "calls it makes →" on its count line | smoke `gridHeadLanes` (all 0 px) |
+| S9 | 18a38ff, a9e91bf | Grid arrows: one router (`shared/gridroute.ts`) through empty cells, the gutter before "times called" and the strip under the grid; sides fixed by kind; tracks from the space available, clear of arrowheads; numbered label boxes with hover text; dashed beyond one step; click goes there with "↩ back to step n" in lane 2 (Alt+←) | unit tests `gridroute.test.ts` (20); smoke `gridArrows`, `gridTracksEntry`; sweep rules 2, 6, 8 at 0 |
+| S12 | 07244a7 | Top, middle and bottom buttons at the right edge of both flow views, faint until hovered, labelled on hover, gliding on click | smoke `edgeMetro`, `edgeGrid` (centred, every click lands) |
+| fix | f69adef | Arrows clickable along their own length (layer covers the gutter, hit area 5 px); Restart Flow collapses open squares and expanded views | smoke `gridClickEntry`, `gridClick25`, `restartCollapses`; screenshots of the back box |
+| S10 | 1f04eb8 | View-switch glide and download bar move with transforms; metro top/left transitions kept (0 frames over 20 ms measured) | smoke `frames` |
+| S11 | this commit | Full check once; arrows into one square whose numbers sit side by side end at their own number through the top or bottom edge; the click audit skips ends behind frozen headings and accepts an arrow whose start or end is its own | full run `polish11` (0 errors, rule W 0); targeted rules on the 8 affected programs (7 clean, 1 known case below); packaged macOS boot check passed |
+
+Decisions recorded with the user on the way: arrows run only through empty cells (the grid has 2 px between squares); rule 2 now checks the S9 end (1 px outside the square, level with the step's number); a loop over the square's top edge is the last resort when no path exists; several arrows into one square whose numbers sit side by side each end at their own number through the top or bottom edge; the back box stays in lane 2.
+
+Open after S11:
+- `docs/UI-GENERALIZATION.md` §3 rule 2 still says arrows attach to the numbered box; it should say: 1 px outside the square's side, level with the step's number.
+- repeat-mixed, step 1: two calls into one square in the first row with a filled square below share their arrow end; one of the two is reached through the square.
+- The metro's "as built ▾" and "compare ▾" menus open inside the tools lane and are clipped until `SettingChip.tsx` and `CompareChip.tsx` lift them out (scope proposed).
+- `Preview.tsx:145` logs a negative clip height while the preview pane is collapsed (seen before this work).
+- The smoke helper `flowStatus` reads a `.flow` element that does not exist.

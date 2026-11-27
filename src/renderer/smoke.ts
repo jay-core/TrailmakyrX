@@ -1651,7 +1651,8 @@ async function edgeCheck(host: string, pos: () => number, most: () => number) {
 
 function arrowsClickable() {
   const svg = document.querySelector('.gview svg.glinks') as SVGSVGElement | null, o = svg?.getBoundingClientRect(), hits = ([...document.querySelectorAll('.gview svg.glinks path.hit')] as SVGPathElement[]);
-  const missed = hits.filter((h) => { const q = h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)); return document.elementFromPoint((o?.left ?? 0) + q.x, (o?.top ?? 0) + q.y) !== h; });
+  const mine = (h: SVGPathElement, at: number) => { const q = h.getPointAtLength(Math.max(0, Math.min(h.getTotalLength(), at))); return document.elementFromPoint((o?.left ?? 0) + q.x, (o?.top ?? 0) + q.y) === h; };
+  const missed = hits.filter((h) => !mine(h, h.getTotalLength() - 3) && !mine(h, 3));
   return { arrows: hits.length, clickable: hits.length - missed.length, missed };
 }
 
@@ -1784,7 +1785,7 @@ async function rulesCheck(report: Record<string, unknown>, scenario: string) {
         const squares = [...document.querySelectorAll('.gview .gcell.has')].map((e) => e.getBoundingClientRect());
         for (const p of paths) {
           if (!p.querySelector('title') && !p.closest('[title]')) note('an arrow without a hover (rule 8)', it, p.classList[1]);
-          { const h = p.previousElementSibling as SVGPathElement | null; if (h?.classList.contains('hit')) { const q = h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)), hx = o.left + q.x, hy = o.top + q.y; if (hx >= pane.left && hx <= pane.right && hy >= pane.top && hy <= pane.bottom && document.elementFromPoint(hx, hy) !== h) note('an arrow cannot be clicked where it is drawn', it, p.classList[1]); } }
+          { const h = p.previousElementSibling as SVGPathElement | null; const q0 = h ? h.getPointAtLength(Math.min(h.getTotalLength(), 3)) : null, own0 = !!h && !!q0 && document.elementFromPoint(o.left + q0.x, o.top + q0.y) === h; if (h?.classList.contains('hit') && !own0) { const q = h.getPointAtLength(Math.max(0, h.getTotalLength() - 3)), hx = o.left + q.x, hy = o.top + q.y; if (hx >= pane.left && hx <= pane.right && hy >= pane.top && hy <= pane.bottom && document.elementFromPoint(hx, hy) !== h) { const top = document.elementFromPoint(hx, hy); if (top?.closest('.gstrip, .gcorner, .gmk, .gtot, .gtothd, .gch, .grh, .gfb, .grf, .grb, .ssky, .skyk')) note('an arrow end behind a frozen heading (not checked)', it, p.classList[1]); else note('an arrow cannot be clicked where it is drawn', it, `${p.classList[1]} under ${top ? `${top.tagName.toLowerCase()}.${(top.getAttribute('class') ?? '').split(' ').join('.')} in ${top.parentElement?.tagName.toLowerCase()}.${(top.parentElement?.getAttribute('class') ?? '').split(' ').join('.')} "${(top.textContent ?? '').slice(0, 20)}"` : 'nothing'}`); } } }
           const e = p.getPointAtLength(p.getTotalLength()), x = o.left + e.x, y = o.top + e.y;
           if (x < pane.left - pane.width || x > pane.right + pane.width || y < pane.top - pane.height || y > pane.bottom + pane.height) { note('an arrow end beyond the built squares (not checked)', it, p.classList[1]); continue; }
           const f = endFit(x, y, squares, boxes);

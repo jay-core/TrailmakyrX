@@ -134,11 +134,19 @@ function freeSide(g: Grid, i: number, j: number, side: Side) {
   return inside(g, a, b) && !g.filled(a, b);
 }
 
+export function sideBySide(wants: Want[]): Set<number> {
+  const key = (w: Want) => `${w.to.i},${w.to.j},${Math.round(w.to.at.y + w.to.at.h / 2)}`, xs = new Map<string, Set<number>>();
+  for (const w of wants) xs.set(key(w), (xs.get(key(w)) ?? new Set()).add(Math.round(w.to.at.x)));
+  return new Set(wants.flatMap((w, n) => ((xs.get(key(w))?.size ?? 0) > 1 ? [n] : [])));
+}
+
 export function routeAll(g: Grid, wants: Want[]): (Route | null)[] {
-  const used = new Uint16Array(g.nc * g.nr * 2);
-  const found = wants.map((w) => {
-    const { exit, enter } = sidesOf(w.kind), exitAll = sideOrder(exit), enterAll = sideOrder(enter);
-    const strictExit = w.from.j < 0 || freeSide(g, w.from.i, w.from.j, exit) ? [exit] : exitAll.slice(1), strictEnter = freeSide(g, w.to.i, w.to.j, enter) ? [enter] : enterAll.slice(1);
+  const used = new Uint16Array(g.nc * g.nr * 2), apart = sideBySide(wants);
+  const found = wants.map((w, n) => {
+    const { exit, enter } = sidesOf(w.kind), exitAll = sideOrder(exit), apartSides: Side[] = ['top', 'bottom'];
+    const enterAll = apart.has(n) ? [...apartSides, ...sideOrder(enter).filter((x) => !apartSides.includes(x))] : sideOrder(enter);
+    const firstFree = enterAll.find((x) => freeSide(g, w.to.i, w.to.j, x));
+    const strictExit = w.from.j < 0 || freeSide(g, w.from.i, w.from.j, exit) ? [exit] : exitAll.slice(1), strictEnter = firstFree ? [firstFree] : enterAll;
     const f = search(g, w, used, strictExit, strictEnter) ?? search(g, w, used, exitAll, enterAll);
     if (f) for (let k = 0; k < f.cells.length; k++) {
       const [i, j] = f.cells[k], nb = f.cells[k + 1] ?? f.cells[k - 1];
