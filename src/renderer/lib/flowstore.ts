@@ -22,6 +22,9 @@ const stored = ((): FlowView => { try { const v = localStorage.getItem('flow.vie
 export const [flowView, setFlowViewRaw] = createSignal<FlowView>(stored);
 export function setFlowView(v: FlowView) { setFlowViewRaw(v); try { localStorage.setItem('flow.view', v); } catch {  } }
 
+export const keptNumber = (k: string) => { try { const v = Number(localStorage.getItem(k)); return v > 0 ? v : undefined; } catch { return undefined; } };
+export const keepNumber = (k: string, v: number | undefined) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(Math.round(v))); } catch {  } };
+
 export type FlowControls = {
   playing: () => boolean; speed: () => number; setSpeed: (k: number) => void;
   toggle: () => void; step: () => void; restart: () => void; centre: () => void;

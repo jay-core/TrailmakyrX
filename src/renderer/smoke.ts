@@ -474,6 +474,28 @@ export async function runSmoke() {
       }
       report.lanesOneLine = { all: Object.values(sizes).every((ls) => (ls as { oneLine: boolean }[]).every((l) => l.oneLine)), sizes };
     }
+    {
+      setFlowView('metro'); await sleep(600);
+      const row = document.querySelector('.seqv .srow.k-step, .seqv .srow') as HTMLElement | null, head = document.querySelector('.seqv .mhead') as HTMLElement | null;
+      const L = (sel: string, root: Element | null) => Math.round((root?.querySelector(sel) as HTMLElement | null)?.getBoundingClientRect().left ?? -1);
+      const W = (sel: string, root: Element | null) => Math.round((root?.querySelector(sel) as HTMLElement | null)?.getBoundingClientRect().width ?? -1);
+      const pairs = [['.h1', '.mstep'], ['.h2', '.who'], ['.h3', '.mres'], ['.h4', '.mnotes']] as const;
+      const aligned = () => pairs.map(([h, c]) => ({ col: h, dx: L(h, head) - L(c, row), dw: W(h, head) - W(c, row) }));
+      const at0 = aligned(), who0 = W('.h2', head);
+      const div = document.querySelectorAll('.seqv .mhead .mdiv')[1] as HTMLElement | undefined, dr = div?.getBoundingClientRect();
+      if (div && dr) {
+        const x = dr.left + dr.width / 2, y = dr.top + dr.height / 2;
+        div.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+        div.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x + 40, clientY: y, pointerId: 1 }));
+        div.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x + 40, clientY: y, pointerId: 1 }));
+        await sleep(300);
+      }
+      const who1 = W('.h2', head), rowWho1 = W('.who', row), kept = (() => { try { return localStorage.getItem('metro.col.who'); } catch { return null; } })(), at1 = aligned();
+      await shot('11-metro-columns');
+      div?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await sleep(300);
+      const kept2 = (() => { try { return localStorage.getItem('metro.col.who'); } catch { return 'error'; } })();
+      report.metroColumns = { before: at0, afterDrag: at1, who: [who0, who1, W('.h2', head)], rowFollows: who1 === rowWho1, kept, fitClears: kept2 === null, dividers: document.querySelectorAll('.seqv .mhead .mdiv').length };
+    }
     setPage('editor');
     const sub = `${root()}/src`;
     await openFolder(sub);

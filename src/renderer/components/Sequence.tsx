@@ -1,5 +1,5 @@
-import { For, Show, createSignal, createMemo, createEffect, on, onMount, onCleanup, JSX } from 'solid-js';
-import { setWalkSpeed, seq, trail, setTrail, runStatus, status, waitingText, analysisNote, entries, entryStart, setLane, changed, waysOut, setWaysOut, earlyExits, leavingCount, followed, setFollowed, hitWords, useFlowControls } from '../lib/flowstore';
+import { For, Index, Show, createSignal, createMemo, createEffect, on, onMount, onCleanup, JSX } from 'solid-js';
+import { setWalkSpeed, seq, trail, setTrail, runStatus, status, waitingText, analysisNote, entries, entryStart, setLane, changed, waysOut, setWaysOut, earlyExits, leavingCount, followed, setFollowed, hitWords, useFlowControls, keptNumber, keepNumber } from '../lib/flowstore';
 import { watch, journey, watchable, argName } from '../../shared/flowwatch';
 import { entryKey as keyOfEntry } from '../lib/flow';
 import {
@@ -20,7 +20,7 @@ import SettingChip from './SettingChip';
 import CompareChip from './CompareChip';
 import { junctionsOf, junctionWords, Junction } from '../../shared/junctions';
 import { hwheel } from '../lib/hwheel';
-import { styleOf, textWidthIn } from '../lib/measure';
+import { styleOf, textWidthIn, fontWidth } from '../lib/measure';
 import { load, keep, runKey, notesByItem, changedItems, setNote } from '../lib/runmarks';
 
 type CodeBlockJ = { owner: number; lines: { n: number; depth: number; text: string; jn?: Junction }[] };
@@ -268,6 +268,42 @@ export default function Sequence(props: { switcher: JSX.Element }) {
   createEffect(on([fnoW, geom], ([fw]) => requestAnimationFrame(() => { if (codeFor === fw) return; const mm = canvas?.querySelector('.srow .mmain') as HTMLElement | null; if (!mm) return; codeFor = fw; setCodeX(mm.offsetLeft); })));
   const metroCache = createMemo(() => { S(); nums(); textTick(); return { rows: new Map<number, MetroRow>(), pure: new Map<number, boolean>() }; });
   const metro = (it: number): MetroRow => { const c = metroCache(); let m = c.rows.get(it); if (!m) { m = metroRow(S()!, it, nums(), (f) => lines(f), c.pure); c.rows.set(it, m); } return m; };
+  type ColKey = 'step' | 'who' | 'res' | 'notes';
+  const COLS: ColKey[] = ['step', 'who', 'res', 'notes'], MIN_COL = 40, MIN_CALL = 120, MAIN_GAP = 6, SAMPLE_ROWS = 400;
+  const [colSet, setColSet] = createSignal<Partial<Record<ColKey, number>>>(Object.fromEntries(COLS.map((k) => [k, keptNumber(`metro.col.${k}`)])));
+  const [dragCol, setDragCol] = createSignal<ColKey | null>(null);
+  let mheadEl: HTMLDivElement | undefined;
+  const rowW = () => Math.max(60, width() - SPINE - (geom()?.x[0] ?? 0) - 10);
+  const colDefault = createMemo(() => {
+    const s = S(), mono = getComputedStyle(document.documentElement).getPropertyValue('--mono');
+    const nW = fontWidth(`400 12px ${mono}`), whoW = fontWidth(`500 12px ${mono}`), resW = fontWidth(`400 11.5px ${mono}`);
+    let who = 0, res = 0;
+    for (let it = 0; s && it < Math.min(s.items.length, SAMPLE_ROWS); it++) { const m = metro(it); if (m.who) who = Math.max(who, whoW(m.who)); if (m.result) res = Math.max(res, resW(m.result)); }
+    return { step: Math.max(26, nW(String(s?.items.length ?? 0))) + 6 + Math.max(50, fnoW()), who: who + 6, res: res + 12 };
+  });
+  const colW = createMemo(() => {
+    const d = colDefault(), set = colSet(), row = Math.max(240, rowW());
+    const fit = (v: number, hi: number) => Math.round(Math.max(MIN_COL, Math.min(hi, v)));
+    const w: Record<ColKey, number> = { step: fit(set.step ?? d.step, 200), who: fit(set.who ?? Math.min(d.who, row * 0.25), row * 0.45), res: fit(set.res ?? Math.min(Math.max(d.res, 96), 220), row * 0.45), notes: fit(set.notes ?? row * 0.3, row * 0.55) };
+    let over = w.step + w.who + w.res + w.notes + MAIN_GAP + MIN_CALL - row;
+    for (const k of ['notes', 'res', 'who'] as ColKey[]) { if (over <= 0) break; const cut = Math.min(over, w[k] - MIN_COL); w[k] -= cut; over -= cut; }
+    return w;
+  });
+  const dividers = createMemo(() => { const w = colW(), row = rowW(); return [
+    { k: 'step' as ColKey, x: w.step }, { k: 'who' as ColKey, x: w.step + w.who + MAIN_GAP / 2 },
+    { k: 'res' as ColKey, x: row - w.notes - w.res }, { k: 'notes' as ColKey, x: row - w.notes },
+  ]; });
+  const widthAt = (k: ColKey, bx: number) => { const w = colW(), row = rowW(); return k === 'step' ? bx : k === 'who' ? bx - MAIN_GAP / 2 - w.step : k === 'res' ? row - w.notes - bx : row - bx; };
+  function startColDrag(e: PointerEvent, k: ColKey) {
+    e.preventDefault(); e.stopPropagation();
+    const h = e.currentTarget as HTMLElement;
+    try { h.setPointerCapture(e.pointerId); } catch {  }
+    setDragCol(k);
+    const move = (ev: PointerEvent) => { const left = mheadEl?.getBoundingClientRect().left ?? 0; setColSet({ ...colSet(), [k]: widthAt(k, ev.clientX - left) }); };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); setDragCol(null); keepNumber(`metro.col.${k}`, colW()[k]); setColSet({ ...colSet(), [k]: colW()[k] }); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up);
+  }
+  function fitCol(k: ColKey) { const next = { ...colSet() }; delete next[k]; setColSet(next); keepNumber(`metro.col.${k}`, undefined); }
   const fileCol = createMemo(() => {
     const m = new Map<string, string>(), s = S();
     if (s) for (const row of s.items) { const r = s.run.rows[row], f = r.kind === 'ref' ? s.run.rows[r.ref!].file : r.kind === 'step' ? r.file : r.caller != null ? s.run.rows[r.caller].file : r.file; if (!m.has(f)) m.set(f, METRO[m.size % METRO.length]); }
@@ -808,7 +844,7 @@ export default function Sequence(props: { switcher: JSX.Element }) {
             </Show>
           </span>
         </Lane>
-        <div class="seqv" classList={{ metro: true, still: reduce(), onpath: !!path(), waysout: waysOut(), following: !!followed(), jpick: !!junctionPick() }} style={{ '--sky-h': `${skyOn() ? skyH() : 0}px`, '--spine': `${SPINE}px`, '--fno-w': `${fnoW()}px` }} ref={canvas} tabindex="0" role="application" aria-label="the run, one step per row"
+        <div class="seqv" classList={{ metro: true, still: reduce(), onpath: !!path(), waysout: waysOut(), following: !!followed(), jpick: !!junctionPick() }} style={{ '--sky-h': `${skyOn() ? skyH() : 0}px`, '--spine': `${SPINE}px`, '--fno-w': `${fnoW()}px`, '--c-step': `${colW().step}px`, '--c-who': `${colW().who}px`, '--c-res': `${colW().res}px`, '--c-notes': `${colW().notes}px` }} ref={canvas} tabindex="0" role="application" aria-label="the run, one step per row"
           onKeyDown={onKey} onWheel={(e) => { e.preventDefault(); setManual(manual() + e.deltaY); setPeek(null); }}>
           <Show when={S() && geom()} fallback={<div class="empty" style={{ position: 'absolute', inset: 0 }}>{waitingText()}</div>}>
             <div class="mlegend">
@@ -816,8 +852,11 @@ export default function Sequence(props: { switcher: JSX.Element }) {
                 <div class="mfiles" onWheel={hwheel}><span>{fileCol().size > METRO.length ? `line colour = file · ${METRO.length} colours, repeating` : 'line colour = file'}</span><For each={[...fileCol()]}>{([f, c]) => <span title={f}><i style={{ background: c }} />{basename(f)}</span>}</For></div>
                 <div class="mkeys"><span><b>◆</b>decides</span><span><b class="x">⊣</b>way out</span><span><b class="l">↻</b>loop</span><span><b class="l">⑂</b>via pointer</span></div>
               </div>
-              <div class="mhead" style={{ left: `${geom()!.x[0] ?? 0}px`, width: `${Math.max(60, width() - SPINE - (geom()!.x[0] ?? 0) - 10)}px` }}>
-                <span class="h1" title="step · ƒ">step · ƒ</span><span class="h2" title="who → the call as written">who → the call as written</span><span class="h3" title="result goes to">result goes to</span><span class="h4" title="notes">notes</span>
+              <div class="mhead" ref={mheadEl} style={{ left: `${geom()!.x[0] ?? 0}px`, width: `${rowW()}px` }}>
+                <span class="h1" title="step · ƒ">step · ƒ</span>
+                <span class="hmain"><span class="h2" title="who">who</span><span class="h2b" title="→ the call as written">→ the call as written</span></span>
+                <span class="h3" title="result goes to">result goes to</span><span class="h4" title="notes">notes</span>
+                <Index each={dividers()}>{(d) => <div class="mdiv" classList={{ on: dragCol() === d().k }} style={{ left: `${d().x - 3}px` }} title="drag to set this column's width · double-click: fit it to its text" onPointerDown={(e) => startColDrag(e, d().k)} onDblClick={() => fitCol(d().k)} />}</Index>
               </div>
             </div>
             <div class="seqin" style={{ transform: `translateY(${-scroll()}px)` }}>
@@ -905,11 +944,14 @@ export default function Sequence(props: { switcher: JSX.Element }) {
                     onClick={() => { setPeek(null); go({ jump: it }); canvas.focus(); }}
                     onMouseEnter={(ev) => { clearTimeout(peekTimer); if (sel()) return; const up = (ev.currentTarget as HTMLElement).getBoundingClientRect().top > canvas.getBoundingClientRect().top + height() * 0.5; const row = ev.currentTarget as HTMLElement, end = row.querySelector('.mmain')?.lastElementChild?.getBoundingClientRect().right ?? row.getBoundingClientRect().left, x = end - row.getBoundingClientRect().left + geom()!.x[it] + 12; peekTimer = setTimeout(() => setPeek({ it, up, x }), 450); }}
                     onMouseLeave={() => { clearTimeout(peekTimer); setPeek(null); }}>
-                    <span class="n" title="step: its place in the run">{it + 1}</span>
-                    <span class="fno" title={nums()[it]?.fn ? `function ${nums()[it].fn} · its ${ordinal(nums()[it].call)} call` : undefined}>{nums()[it]?.again ? <span class="rp">↻</span> : null}{nums()[it]?.fn ? `ƒ${nums()[it].fn}` : r().kind === 'indirect' ? '⇢' : '·'}</span>
+                    <span class="mstep">
+                      <span class="n" title="step: its place in the run">{it + 1}</span>
+                      <span class="fno" title={nums()[it]?.fn ? `function ${nums()[it].fn} · its ${ordinal(nums()[it].call)} call` : undefined}>{nums()[it]?.again ? <span class="rp">↻</span> : null}{nums()[it]?.fn ? `ƒ${nums()[it].fn}` : r().kind === 'indirect' ? '⇢' : '·'}</span>
+                    </span>
                     <span class="mmain">
+                      <span class="who" title={metro(it).who ?? undefined}>{metro(it).who ?? ''}</span>
                       <Show when={metro(it).who} fallback={<span class="nm" title={r().kind === 'indirect' ? r().text : r().name}>{r().kind === 'indirect' ? r().text : short(r().name)}</span>}>
-                        <span class="who" title={metro(it).who ?? undefined}>{metro(it).who}</span><span class="ar">→</span><span class="nm mcall" title={r().kind === 'indirect' && r().could?.length ? `${metro(it).callText} · could be: ${r().could!.join(', ')} — functions whose address the code takes` : metro(it).callText}>{metro(it).callText}</span>
+                        <span class="ar">→</span><span class="nm mcall" title={r().kind === 'indirect' && r().could?.length ? `${metro(it).callText} · could be: ${r().could!.join(', ')} — functions whose address the code takes` : metro(it).callText}>{metro(it).callText}</span>
                       </Show>
                       <Show when={metro(it).inside}><span class="min" title={`in ${metro(it).inside}`}>in <code>{metro(it).inside}</code></span></Show>
                       <Show when={sel() && (r().kind === 'step' || r().kind === 'ref')}><span class="loc">{basename(r().file)}:{r().line + 1}</span></Show>

@@ -478,7 +478,10 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: .001m
 .mlegend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 5px; vertical-align: 2px; }
 .mhead { position: absolute; bottom: 4px; height: 16px; display: flex; align-items: baseline; font: 600 9.5px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: #5f665f; }
 .mhead > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mhead .h1 { flex: none; width: 82px; } .mhead .h2 { flex: 1 1 0; min-width: 0; } .mhead .h3 { flex: 0 0 clamp(96px, 16%, 150px); padding-left: 10px; } .mhead .h4 { flex: 0 0 30%; padding-left: 8px; }
+.mhead .h1 { flex: none; width: var(--c-step); } .mhead .hmain { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; } .mhead .h2 { flex: none; width: var(--c-who); } .mhead .h2b { flex: 1 1 0; min-width: 0; } .mhead .hmain > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mhead .h3 { flex: 0 0 var(--c-res); padding-left: 10px; } .mhead .h4 { flex: 0 0 var(--c-notes); padding-left: 8px; }
+.mhead .mdiv { position: absolute; top: -3px; bottom: -3px; width: 7px; cursor: col-resize; pointer-events: auto; }
+.mhead .mdiv::after { content: ''; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 1px; background: #2e322e; }
+.mhead .mdiv:hover::after, .mhead .mdiv.on::after { background: var(--dim); }
 .seqv.metro .srow { gap: 0; transition: top .42s cubic-bezier(.16,1,.3,1), left .42s cubic-bezier(.16,1,.3,1), opacity .42s, color .42s, background-color .12s; }
 .seqv.metro .srow:not(.sel):hover { background-color: rgba(227, 214, 173, .055); box-shadow: inset 2px 0 rgba(227, 214, 173, .35); }
 .seqv.metro .srow .n { min-width: 26px; padding-right: 6px; }
@@ -487,14 +490,15 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: .001m
 .seqv .scap, .gview .scap { bottom: calc(var(--sky-h) + 12px); }
 .seqv.metro .srow .mmain { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: baseline; gap: 6px; }
 .seqv.metro .srow .mmain .nm, .seqv.metro .srow .mmain .who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.seqv.metro .srow .who { font: 500 12px var(--mono); color: #9ea39b; flex: 0 1 auto; max-width: 34%; }
+.seqv.metro .srow .mstep { flex: none; width: var(--c-step); display: flex; align-items: baseline; overflow: hidden; }
+.seqv.metro .srow .who { font: 500 12px var(--mono); color: #9ea39b; flex: none; width: var(--c-who); }
 .seqv.metro .srow .ar { color: #4a504a; flex: none; }
 .seqv.metro .srow .mcall { flex: 0 1 auto; max-width: 62%; color: #c9cec6; background: #1e201e; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .seqv.metro .srow .min { flex: 0 100 auto; font: 300 11.5px var(--ui); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .seqv.metro .srow .min code { font: 400 11px var(--mono); color: #7b8279; }
-.seqv.metro .srow .mres { flex: 0 0 clamp(96px, 16%, 150px); padding-left: 10px; font: 400 11.5px var(--mono); color: #8fb592; overflow: hidden; text-overflow: ellipsis; }
+.seqv.metro .srow .mres { flex: 0 0 var(--c-res); padding-left: 10px; font: 400 11.5px var(--mono); color: #8fb592; overflow: hidden; text-overflow: ellipsis; }
 .seqv.metro .srow .mres.warn { color: #e0904f; }
-.seqv.metro .srow .mnotes { flex: 0 0 30%; min-width: 0; padding-left: 8px; display: flex; gap: 5px; align-items: baseline; overflow: hidden; }
+.seqv.metro .srow .mnotes { flex: 0 0 var(--c-notes); min-width: 0; padding-left: 8px; display: flex; gap: 5px; align-items: baseline; overflow: hidden; }
 .seqv.metro .srow.sel .mnotes { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
 .mchip { font: 400 10.5px var(--ui); color: #8b9189; border: 1px solid #3a3f3a; padding: 0 5px; line-height: 16px; white-space: nowrap; flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .mchip.t-warn { color: #e0904f; border-color: #6a4a2e; } .mchip.t-thread { color: #b07fa4; border-color: #4e3a48; } .mchip.t-ok { color: #7f9e82; border-color: #3b4a3c; }
