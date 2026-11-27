@@ -433,7 +433,7 @@ button.l1b:hover:not(:disabled), .l1b button:hover:not(:disabled) { color: var(-
 .cwin .cconfirm .dim { margin-top: 4px; color: #6f766e; }
 .cwin .cprog { margin-top: 12px; color: var(--bright); }
 .cwin .cprog .bar { height: 3px; background: #2c2f2c; margin-top: 6px; position: relative; overflow: hidden; }
-.cwin .cprog .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); transition: width .2s; }
+.cwin .cprog .bar i { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: var(--accent); transform-origin: left center; transition: transform .2s; }
 .cwin .cprog .bar i.pulse { animation: cbar 1.2s ease-in-out infinite; }
 @keyframes cbar { 50% { opacity: .45; } }
 .cwin .cfoot { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .06); }

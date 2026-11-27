@@ -36,12 +36,16 @@ export default function Flow() {
     if (!b || !b.width) return;
     const ghost = document.createElement('div');
     ghost.className = 'glide';
-    ghost.textContent = label;
+    const text = document.createElement('span');
+    text.textContent = label;
+    ghost.appendChild(text);
     Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
     document.body.appendChild(ghost);
     to!.style.visibility = 'hidden';
-    const anim = ghost.animate([{ transform: 'translate(0, 0)', width: `${a.width}px`, height: `${a.height}px` }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px)`, width: `${b.width}px`, height: `${b.height}px` }],
+    ghost.style.transformOrigin = '0 0';
+    const anim = ghost.animate([{ transform: 'translate(0, 0) scale(1, 1)' }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})` }],
       { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    text.animate([{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration: 420, fill: 'forwards' });
     const done = () => { ghost.remove(); if (to) to.style.visibility = ''; };
     anim.onfinish = done; anim.oncancel = done;
   }

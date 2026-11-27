@@ -233,7 +233,7 @@ export default function CompilerWindow() {
                     <span class="grow" />
                     <Show when={busy()} fallback={<button class="lnk" onClick={() => setProg(null)}>dismiss</button>}><button class="lnk warn" onClick={() => api.packs.cancel()}>cancel</button></Show>
                   </div>
-                  <div class="bar"><i style={{ width: `${p().phase === 'download' && p().total ? (p().done / p().total) * 100 : p().phase === 'verify' || p().phase === 'unpack' || p().phase === 'done' ? 100 : 0}%` }} classList={{ pulse: p().phase === 'unpack' || p().phase === 'verify' }} /></div>
+                  <div class="bar"><i style={{ transform: `scaleX(${p().phase === 'download' && p().total ? p().done / p().total : p().phase === 'verify' || p().phase === 'unpack' || p().phase === 'done' ? 1 : 0})` }} classList={{ pulse: p().phase === 'unpack' || p().phase === 'verify' }} /></div>
                 </div>
               )}</Show>
 

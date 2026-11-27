@@ -522,6 +522,23 @@ export async function runSmoke() {
       report.lanesOneLine = { all: Object.values(sizes).every((ls) => (ls as { oneLine: boolean }[]).every((l) => l.oneLine)), sizes };
     }
     {
+      const frameTimes = async (run: () => Promise<void>) => {
+        const ds: number[] = []; let last = 0, on = true;
+        const f = (t: number) => { if (last) ds.push(t - last); last = t; if (on) requestAnimationFrame(f); };
+        requestAnimationFrame(f); await run(); on = false; await sleep(50);
+        const s2 = [...ds].sort((a, b) => a - b), r = (v: number) => Math.round(v * 10) / 10;
+        return { frames: ds.length, worst: r(s2[s2.length - 1] ?? 0), p95: r(s2[Math.floor(s2.length * 0.95)] ?? 0), over20: ds.filter((d) => d > 20).length };
+      };
+      const walk = async () => { stepMove({ jump: 0 }); await sleep(500); for (let k = 0; k < 30; k++) { stepMove('next'); await sleep(450); } };
+      const frames: Record<string, unknown> = {};
+      for (const v of ['metro', 'grid'] as const) { setFlowView(v); await sleep(800); frames[`${v}-30-steps`] = await frameTimes(walk); }
+      const lane = document.querySelector('.lane.after .lane-go.fwd') as HTMLElement | null;
+      frames['lane-glide'] = lane ? await frameTimes(async () => { for (let k = 0; k < 3; k++) { lane.click(); await sleep(500); } }) : 'no lane with hidden content';
+      const chip = (t: string) => [...document.querySelectorAll('.lane1 .chip')].find((c) => c.textContent === t) as HTMLElement | undefined;
+      frames['view-switch'] = await frameTimes(async () => { for (let k = 0; k < 2; k++) { chip('grid')?.click(); await sleep(700); chip('metro')?.click(); await sleep(700); } });
+      report.frames = frames;
+    }
+    {
       setFlowView('metro'); await sleep(600);
       const row = document.querySelector('.seqv .srow.k-step, .seqv .srow') as HTMLElement | null, head = document.querySelector('.seqv .mhead') as HTMLElement | null;
       const L = (sel: string, root: Element | null) => Math.round((root?.querySelector(sel) as HTMLElement | null)?.getBoundingClientRect().left ?? -1);
