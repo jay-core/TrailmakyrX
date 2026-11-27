@@ -2,12 +2,13 @@ import { For, Show, createSignal } from 'solid-js';
 import { comparing, chooseCompare } from '../lib/flowstore';
 import { root } from '../lib/store';
 import { api } from '../lib/api';
-import { fitInWindow } from '../lib/measure';
+import { Pop } from './Lane';
 
 type Commit = { sha: string; short: string; subject: string; when: string };
 
 export default function CompareChip() {
   const [open, setOpen] = createSignal(false);
+  let chip: HTMLSpanElement | undefined;
   const [list, setList] = createSignal<{ commits: Commit[]; message?: string } | null>(null);
   const [newer, setNewer] = createSignal<Commit | null>(null);
   const [shown, setShown] = createSignal(40);
@@ -22,13 +23,12 @@ export default function CompareChip() {
   }
   const chipText = () => { const c = comparing(); return c ? `compared with ${c.olderLabel}${c.state === 'reading' ? ' …' : c.state === 'failed' ? ' ✕' : ''} ▾` : 'compare ▾'; };
   return (
-    <span class="setc">
+    <span class="setc" ref={chip}>
       <button class="chip" classList={{ on: !!comparing() }} title={comparing()?.note || comparing()?.summary || 'what a change does: the run compared with an older version from git — added steps in green, removed ones as faded red ghosts'}
         onClick={() => { const o = !open(); setOpen(o); if (o) void load(); }}>{chipText()}</button>
       <Show when={comparing()?.state === 'ready' && comparing()?.summary}><span class="csum" title={comparing()!.summary}>{comparing()!.summary}</span></Show>
       <Show when={open()}>
-        <div class="setm" ref={(el) => fitInWindow(el)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
+        <Pop anchor={chip} side="left" gap={11} class="setm" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
           <button class="mi" classList={{ on: !comparing() }} onClick={() => { setOpen(false); void chooseCompare(null); }}>no comparison</button>
           <div class="mh">newer: {newer() ? `${newer()!.short} · ${newer()!.subject}` : 'the files on disk'}<Show when={newer()}> · <button class="lnk" onClick={() => setNewer(null)}>the files on disk</button></Show></div>
           <div class="mh">compare with an older commit</div>
@@ -42,7 +42,7 @@ export default function CompareChip() {
           <Show when={(list()?.commits.length ?? 0) > shown()}><button class="mi lnk" onClick={() => setShown(shown() + 40)}>show older commits ({(list()?.commits.length ?? 0) - shown()} more of the last {list()!.commits.length})</button></Show>
           <Show when={comparing()?.note}><div class="nt">{comparing()!.note}</div></Show>
           <div class="mh">git only reads: nothing in the repository is written or checked out</div>
-        </div>
+        </Pop>
       </Show>
     </span>
   );

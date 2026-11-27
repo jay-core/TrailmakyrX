@@ -2406,6 +2406,22 @@ Decisions recorded with the user on the way: arrows run only through empty cells
 Open after S11:
 - `docs/UI-GENERALIZATION.md` §3 rule 2 still says arrows attach to the numbered box; it should say: 1 px outside the square's side, level with the step's number.
 - repeat-mixed, step 1: two calls into one square in the first row with a filled square below share their arrow end; one of the two is reached through the square.
-- The metro's "as built ▾" and "compare ▾" menus open inside the tools lane and are clipped until `SettingChip.tsx` and `CompareChip.tsx` lift them out (scope proposed).
+- The metro's "as built ▾" and "compare ▾" menus open inside the tools lane and are clipped until `SettingChip.tsx` and `CompareChip.tsx` lift them out (done in §8).
 - `Preview.tsx:145` logs a negative clip height while the preview pane is collapsed (seen before this work).
 - The smoke helper `flowStatus` reads a `.flow` element that does not exist.
+
+## 8. Editor T1–T4 and the chip menus (2026-11-27)
+
+| step | what | checked by |
+|---|---|---|
+| T1 | Each source tab keeps its own scroll position, down and sideways (`Editor.tsx` scroll snapshots); a line asked for by a jump still wins | smoke `tabKeepsScroll`: 300 down and 40 sideways kept across a switch (buffer padded in memory, never saved) |
+| T2 | Faint scroll bars (8 px, thumb at 10 % opacity, 22 % on hover) wherever something scrolls; none on the ribbons, which keep their ‹ › boxes | smoke `scrollBarsEditor`, `scrollBarsGrid` |
+| T3 | The error count is a box listing every error clangd reports, this file first, with file and line; a click goes there. The clangd status sits in a box: yellow while starting or indexing, green when ready, red when unavailable | smoke `statusBoxes`: 64 of 64 listed, first entry in this file, click lands on its file and line |
+| T4 | With the preview hidden, a code map right of the code: the file's own text at 2 px a line in its syntax colours; the light box shows what is on screen; drag it or click a line to go there. Only the rows on the map are drawn, so the cost is the same for any file size | unit `minimap.test.ts` (8); smoke `codeMap` on a 2,501-line buffer: click at 558 px centres line 280, drag of 30 px moves the box 32 px |
+| S6 | "as built ▾" and "compare ▾" menus open through `Pop`, outside the tools lane | smoke `configs`: menu lists BOARD, DEBUG, NO_CHECKS and the setting reads |
+
+Open after §8:
+- smoke `configs` expects the row text `start:`; since 4863567 the metro row shows the call text `start():`, so that one check fails on wording only. The expectation needs the user's yes to change.
+- The `change` scenario (compare menu) was not run; it uses the same `Pop` change as the settings menu.
+- The code map follows document lines; with word wrap or folded code the map rows and the screen lines differ.
+

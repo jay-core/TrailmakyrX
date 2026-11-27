@@ -70,17 +70,6 @@ export default function App() {
     else if (mod && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); api.settings.set('preview.enabled', !previewOn()); }
   };
   onMount(() => window.addEventListener('keydown', onKey));
-  onMount(() => {
-    const idle = new WeakMap<Element, number>();
-    const onScroll = (e: Event) => {
-      const el = e.target instanceof Element ? e.target : document.documentElement;
-      el.setAttribute('data-scrolling', '');
-      clearTimeout(idle.get(el));
-      idle.set(el, window.setTimeout(() => el.removeAttribute('data-scrolling'), 1200));
-    };
-    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    onCleanup(() => document.removeEventListener('scroll', onScroll, { capture: true }));
-  });
   onMount(() => { for (const ev of ['keydown', 'pointerdown'] as const) window.addEventListener(ev, settleToasts, true); });
   onMount(() => {
     const bar = document.querySelector('.appbar');

@@ -3,7 +3,7 @@ import { seq, setting, chooseSetting } from '../lib/flowstore';
 import { root } from '../lib/store';
 import { api, basename } from '../lib/api';
 import { macrosTested } from '../../shared/flowalign';
-import { fitInWindow } from '../lib/measure';
+import { Pop } from './Lane';
 
 type Change = { kind: 'def' } | { kind: 'undef' } | { kind: 'value'; v: string };
 const flagOf = (k: string, c: Change) => (c.kind === 'def' ? `-D${k}` : c.kind === 'undef' ? `-U${k}` : `-D${k}=${c.v}`);
@@ -11,6 +11,7 @@ const wordOf = (k: string, c: Change) => (c.kind === 'def' ? k : c.kind === 'und
 
 export default function SettingChip() {
   const [open, setOpen] = createSignal(false);
+  let chip: HTMLSpanElement | undefined;
   const [opts, setOpts] = createSignal<{ folders: string[]; macros: [string, string[]][]; commands: boolean } | null>(null);
   const [pending, setPending] = createSignal<Map<string, Change>>(new Map());
   const [typed, setTyped] = createSignal('');
@@ -41,12 +42,11 @@ export default function SettingChip() {
   }
   const chipText = () => { const s = setting(); return s ? `${s.label}${s.state === 'reading' ? ' …' : s.state === 'failed' ? ' ✕' : ''} ▾` : 'as built ▾'; };
   return (
-    <span class="setc">
+    <span class="setc" ref={chip}>
       <button class="chip" classList={{ on: !!setting() }} title={setting()?.note || 'build settings: as built, or another — the code is read again by clang with it, and what differs shows in place'}
         onClick={() => { const o = !open(); setOpen(o); if (o) void load(); }}>{chipText()}</button>
       <Show when={open()}>
-        <div class="setm" ref={(el) => fitInWindow(el)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
+        <Pop anchor={chip} side="left" gap={11} class="setm" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
           <div class="mh">build settings</div>
           <button class="mi" classList={{ on: !setting() }} onClick={() => { setOpen(false); void chooseSetting(null); }}>as built</button>
           <For each={opts()?.folders ?? []}>{(f) => (
@@ -69,7 +69,7 @@ export default function SettingChip() {
           </Show>
           <Show when={setting()?.note}><div class="nt">{setting()!.note}</div></Show>
           <div class="mh">clang reads the code again with each setting; what differs shows in place</div>
-        </div>
+        </Pop>
       </Show>
     </span>
   );

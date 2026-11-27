@@ -16,6 +16,12 @@ export const [indexEpoch, setIndexEpoch] = createSignal(0);
 
 const versions = new Map<string, number>();
 const diags = new Map<string, Diagnostic[]>();
+const [diagTick, setDiagTick] = createSignal(0);
+export const errorList = () => {
+  diagTick();
+  return [...diags].flatMap(([file, ds]) => ds.filter((d) => d.severity === 1).map((d) => ({ file, line: d.range.start.line, character: d.range.start.character, message: d.message })))
+    .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.character - b.character);
+};
 const views = new Map<string, EditorView>();
 let root = '';
 
@@ -36,6 +42,7 @@ api.lsp.onNotify((method, params) => {
   if (method === 'textDocument/publishDiagnostics') {
     const file = uriToFile(params.uri);
     diags.set(file, params.diagnostics);
+    setDiagTick(diagTick() + 1);
     const v = views.get(file);
     if (v) pushDiagnostics(v, file);
     for (const cb of diagWatchers) cb(file);

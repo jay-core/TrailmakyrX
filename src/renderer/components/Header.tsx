@@ -1,8 +1,9 @@
 import { For, Show, createSignal, onMount, onCleanup } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { api, basename } from '../lib/api';
-import { files, page, setPage, crumb, cursorPos, root, closeFile, setFiles } from '../lib/store';
-import { lspState, indexing, unreadable } from '../lib/lsp';
+import { files, page, setPage, crumb, cursorPos, root, closeFile, setFiles, openFile as openAt } from '../lib/store';
+import { lspState, indexing, unreadable, errorList } from '../lib/lsp';
+import { Pop } from './Lane';
 import { serverLang } from '../lib/langs';
 import { saver } from '../lib/power';
 import { langStatus } from '../lib/langlsp';
@@ -10,6 +11,7 @@ import { repairNote } from '../lib/repair';
 import { hwheel } from '../lib/hwheel';
 
 const shortStatus = (s?: string) => (!s ? '' : s === 'starting' ? t('starting…') : s.endsWith(' ready') ? s : t('no language engine'));
+const toneOf = (s: string) => (/ready$/.test(s) ? 'ok' : /starting|index|…/.test(s) ? 'load' : 'bad');
 import { t } from '../lib/i18n';
 
 export const GEAR = (
@@ -24,9 +26,21 @@ const tabLabel = (path: string) => (files.list.some((o) => o.path !== path && ba
 const openFile = (path: string) => { setPage('editor'); setFiles('active', path); };
 
 export default function Header() {
+  const listed = () => { const a = files.active, l = errorList(); return [...l.filter((e) => e.file === a), ...l.filter((e) => e.file !== a)]; };
+  const errHead = () => {
+    const l = errorList(), here = l.filter((e) => e.file === files.active).length, n = new Set(l.map((e) => e.file)).size;
+    return `${here} in this file · ${l.length} error${l.length === 1 ? '' : 's'} in ${n} file${n === 1 ? '' : 's'} · click one to go there`;
+  };
   const [list, setList] = createSignal<DOMRect | null>(null);
-  const away = (e: MouseEvent) => { if (list() && !(e.target as Element)?.closest?.('.openlist, .opencount')) setList(null); };
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && list()) setList(null); };
+  const [errs, setErrs] = createSignal(false);
+  let errBox: HTMLButtonElement | undefined;
+  const away = (e: MouseEvent) => {
+    const at = e.target as Element;
+    if (list() && !at?.closest?.('.openlist, .opencount')) setList(null);
+    if (errs() && !at?.closest?.('.errlist, .errbox')) setErrs(false);
+  };
+  const esc = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (list()) setList(null); if (errs()) setErrs(false); };
+  const clangdText = () => indexing() ?? (lspState() === 'ready' ? t('clangd ready') : lspState() === 'starting' ? t('clangd starting…') : lspState() === 'failed' ? t('clangd unavailable') : '');
   onMount(() => { window.addEventListener('mousedown', away, true); window.addEventListener('keydown', esc); });
   onCleanup(() => { window.removeEventListener('mousedown', away, true); window.removeEventListener('keydown', esc); });
   return (
@@ -62,10 +76,19 @@ export default function Header() {
       </Show>
       <div class="status" role="status" aria-live="polite">
         <Show when={saver()}><span title={t('on battery: animations off, background work spaced out (settings → interface → power)')}>{t('battery saver')}</span></Show>
-        <Show when={page() === 'editor' && files.active && repairNote().file === files.active && repairNote().text}><span class="rnote" title={repairNote().text}>{repairNote().text}</span></Show>
+        <Show when={page() === 'editor' && files.active && repairNote().file === files.active && repairNote().text}>
+          <button class="sbox errbox" classList={{ err: /\berrors?\b/.test(repairNote().text), on: errs() }} ref={errBox} title={`${repairNote().text} · click: every error clangd reports, with its file and line`} onClick={() => setErrs(!errs())}>{repairNote().text} ▾</button>
+        </Show>
+        <Show when={errs()}>
+          <Pop anchor={errBox} side="right" gap={6} class="errlist">
+            <div class="h">{errHead()}</div>
+            <For each={listed()}>{(e) => <button title={`${e.file}:${e.line + 1} · ${e.message}`} onClick={() => { setErrs(false); void openAt(e.file, { line: e.line, character: e.character }); }}><b>{basename(e.file)}:{e.line + 1}</b><span>{e.message}</span></button>}</For>
+            <Show when={!errorList().length}><span class="none">clangd reports no errors in the files it has read</span></Show>
+          </Pop>
+        </Show>
         <Show when={page() === 'editor' && files.active && unreadable()[files.active]}><span class="warn" title={unreadable()[files.active]}>{t('clangd cannot read this file')}</span></Show>
         <Show when={page() === 'editor' && files.active}><span>{cursorPos().line}:{cursorPos().col}</span></Show>
-        <Show when={page() === 'editor' && serverLang(files.active)} fallback={<span title={indexing() ?? undefined}>{indexing() ?? (lspState() === 'ready' ? t('clangd ready') : lspState() === 'starting' ? t('clangd starting…') : lspState() === 'failed' ? t('clangd unavailable') : '')}</span>}><span title={langStatus()[serverLang(files.active)!] ?? ''}>{shortStatus(langStatus()[serverLang(files.active)!])}</span></Show>
+        <Show when={page() === 'editor' && serverLang(files.active)} fallback={<Show when={clangdText()}><span class={`sbox ${indexing() ? 'load' : lspState() === 'ready' ? 'ok' : lspState() === 'starting' ? 'load' : 'bad'}`} title={indexing() ?? undefined}>{clangdText()}</span></Show>}><span class={`sbox ${toneOf(shortStatus(langStatus()[serverLang(files.active)!]))}`} title={langStatus()[serverLang(files.active)!] ?? ''}>{shortStatus(langStatus()[serverLang(files.active)!])}</span></Show>
       </div>
       <div class="wctl">
         <button title={t('Minimise')} aria-label={t('Minimise')} onClick={() => api.win.minimize()}><svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg></button>

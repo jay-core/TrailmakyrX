@@ -1,4 +1,4 @@
-import { onMount, onCleanup, createEffect, on } from 'solid-js';
+import { onMount, onCleanup, createEffect, createSignal, on } from 'solid-js';
 import { EditorView, Decoration, DecorationSet, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { EditorState, StateField, StateEffect, RangeSetBuilder } from '@codemirror/state';
 import { editorExtensions, offsetToPos } from '../lib/cm';
@@ -10,6 +10,7 @@ import { files, states, settings, setStateFactory, setMainView, onDocChanged, sa
 import { refreshForCursor, mainFn, levels, win } from '../lib/preview';
 import { repairFor } from '../lib/repair';
 import { gotoDefinition } from '../lib/goto';
+import Minimap from './Minimap';
 
 const REPAIRABLE = /\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|ipp|inl|tpp|tcc)$/i;
 
@@ -63,6 +64,8 @@ export default function Editor(props: { onScroll: () => void; onCursor: () => vo
   let view: EditorView;
   let settleTimer: number | undefined;
   let current = '';
+  const [tick, setTick] = createSignal(0);
+  const bump = () => setTick((n) => n + 1);
 
   const settle = () => {
     clearTimeout(settleTimer);
@@ -90,6 +93,7 @@ export default function Editor(props: { onScroll: () => void; onCursor: () => vo
           if (u.docChanged) onDocChanged(file, u.state);
           else states.set(file, u.state);
           if (u.docChanged || u.selectionSet) settle();
+          if (u.docChanged || u.viewportChanged || u.geometryChanged) bump();
         }),
         EditorView.domEventHandlers({
           scroll() { props.onScroll(); return false; },
@@ -101,19 +105,21 @@ export default function Editor(props: { onScroll: () => void; onCursor: () => vo
   onMount(() => {
     setStateFactory(makeState);
     view = new EditorView({ parent: host, state: EditorState.create({ doc: '' }) });
-    view.scrollDOM.addEventListener('scroll', () => props.onScroll(), { passive: true });
+    view.scrollDOM.addEventListener('scroll', () => { props.onScroll(); bump(); }, { passive: true });
     setMainView(view);
   });
   onCleanup(() => { setMainView(null); view?.destroy(); });
 
+  const snaps = new Map<string, ReturnType<EditorView['scrollSnapshot']>>();
   createEffect(on(() => files.active, (active) => {
     if (!view) return;
-    if (current) attachView(current, null);
+    if (current) { attachView(current, null); snaps.set(current, view.scrollSnapshot()); }
     current = active;
     const st = states.get(active);
     view.setState(st ?? EditorState.create({ doc: '' }));
-    if (st) { attachView(active, view); settle(); view.focus(); }
+    if (st) { attachView(active, view); settle(); view.focus(); const snap = snaps.get(active); if (snap) view.dispatch({ effects: snap }); }
     else setCrumb('');
+    bump();
   }));
 
   createEffect(on(indexEpoch, () => {
@@ -131,5 +137,5 @@ export default function Editor(props: { onScroll: () => void; onCursor: () => vo
     props.onScroll();
   });
 
-  return <div class="code" ref={host} />;
+  return <div class="edrow"><div class="code" ref={host} /><Minimap view={() => view} tick={tick} /></div>;
 }

@@ -4,7 +4,7 @@ import { relPath, basename } from './lib/api';
 import { openSearch, result } from './lib/search';
 import { installedFonts } from './lib/fonts';
 import { levels, focusCard, refreshForCursor, unresolvedCard } from './lib/preview';
-import { lspState, indexing } from './lib/lsp';
+import { lspState, indexing, errorList } from './lib/lsp';
 import { quickOpen, palette, setPalette, applyWorkspaceEdit, COMMANDS } from './lib/actions';
 import { setMenuOpen } from './components/AppMenu';
 import { files, states, setFiles } from './lib/store';
@@ -364,6 +364,7 @@ export async function runSmoke() {
           notPlaced: document.querySelectorAll('.gview .glab.inl').length, follow: { from, went, hook, back: stepNow() }, tracks: trackStats(),
         };
         const gs = () => document.querySelector('.gview .gscroll') as HTMLElement;
+        report.scrollBarsGrid = { grid: barsOf('.gview .gscroll'), lanes: barsOf('.gview .lane-in') };
         report.edgeGrid = await edgeCheck('.gview', () => gs().scrollTop, () => gs().scrollHeight - gs().clientHeight);
         { const c = arrowsClickable(); report.gridClick25 = { arrows: c.arrows, clickable: c.clickable }; }
         (document.querySelector('.gview .gcell.has') as HTMLElement | null)?.click(); await sleep(400);
@@ -402,6 +403,36 @@ export async function runSmoke() {
     await api.settings.set('preview.include_std', true);
     report.tabsBefore = document.querySelectorAll('.hdr .tab').length;
     {
+      const tabs = () => [...document.querySelectorAll('.srcs .tab > button:first-child')] as HTMLElement[], sc = () => document.querySelector('.code .cm-scroller') as HTMLElement | null;
+      if (tabs().length >= 2) {
+        let t = 0;
+        for (let i = 0; i < tabs().length; i++) { tabs()[i].click(); await sleep(300); const e = sc(); if (e && e.scrollHeight > e.clientHeight + 300) { t = i; break; } }
+        const o = t === 0 ? 1 : 0;
+        tabs()[t].click(); await sleep(400);
+        const tv = getMainView(), short = !!tv && tv.scrollDOM.scrollHeight <= tv.scrollDOM.clientHeight + 300, tlen = tv?.state.doc.length ?? 0;
+        if (short && tv) { tv.dispatch({ changes: { from: tlen, insert: ('\n' + tv.state.doc.toString()).repeat(60) } }); await sleep(300); }
+        const s = sc(); if (s) { s.scrollTop = 300; s.scrollLeft = 40; } await sleep(300);
+        const before = [Math.round(sc()?.scrollTop ?? -1), Math.round(sc()?.scrollLeft ?? -1)];
+        tabs()[o].click(); await sleep(400);
+        const other = [Math.round(sc()?.scrollTop ?? -1), Math.round(sc()?.scrollLeft ?? -1)];
+        tabs()[t].click(); await sleep(500);
+        report.scrollBarsEditor = { code: barsOf('.code .cm-scroller'), previewColumns: barsOf('.pcol'), cards: barsOf('.card .cm-scroller') };
+        report.tabKeepsScroll = { before, other, after: [Math.round(sc()?.scrollTop ?? -1), Math.round(sc()?.scrollLeft ?? -1)], padded: short };
+        if (short) { const v = getMainView(); v?.dispatch({ changes: { from: tlen, to: v.state.doc.length } }); await sleep(200); }
+        {
+          const box = document.querySelector('.hdr .errbox') as HTMLElement | null, status = document.querySelector('.hdr .status .sbox:not(.errbox)') as HTMLElement | null;
+          const r: Record<string, unknown> = { box: box?.textContent ?? null, clangd: status ? `${status.textContent} · ${status.className}` : null, known: errorList().length };
+          if (box) {
+            box.click(); await sleep(300);
+            const items = [...document.querySelectorAll('.errlist button')] as HTMLElement[], here = errorList().filter((e) => e.file === files.active), first = here[0] ?? errorList()[0];
+            r.listed = items.length; r.head = document.querySelector('.errlist .h')?.textContent ?? null; r.firstHere = errorList().some((e) => e.file === files.active) ? items[0]?.textContent?.startsWith(basename(files.active)) ?? false : null; await shot('9d-error-list');
+            if (items[0] && first) { items[0].click(); await sleep(800); r.went = { file: files.active === first.file, line: cursorPos().line === first.line + 1, closed: !document.querySelector('.errlist') }; }
+          }
+          report.statusBoxes = r;
+        }
+      }
+    }
+    {
       const oc = document.querySelector('.pivot .opencount') as HTMLButtonElement | null, fb = [...document.querySelectorAll('.pivot > button')].find((b) => b.textContent === 'folder');
       oc?.click();
       await sleep(200);
@@ -436,9 +467,37 @@ export async function runSmoke() {
     for (let i = 0; i < 20; i++) await refreshForCursor(file, offsetToPos(pv.state.doc, at0 - 20 - i));
     report.msPerCursorRefresh = +((performance.now() - t1) / 20).toFixed(2);
     const before = !!document.querySelector('.pane.prev .shiftbar');
+    const mapWithPreview = !!document.querySelector('.mmap');
     await api.settings.set('preview.enabled', false); await sleep(500);
     report.previewHidden = before && !document.querySelector('.pane.prev .shiftbar') && document.querySelector('svg.links')?.innerHTML === '';
     await shot('9c-preview-hidden');
+    {
+      const mm = document.querySelector('.mmap') as HTMLElement | null, cv = mm?.querySelector('canvas') as HTMLCanvasElement | null, sl = mm?.querySelector('.slider') as HTMLElement | null, v = getMainView();
+      const r: Record<string, unknown> = { withPreview: mapWithPreview, hidden: !!mm };
+      if (mm && cv && sl && v) {
+        const len0 = v.state.doc.length;
+        v.dispatch({ changes: { from: len0, insert: ('\n' + v.state.doc.toString()).repeat(60) } }); await sleep(500);
+        const px = cv.getContext('2d')?.getImageData(0, 0, cv.width, cv.height).data;
+        let ink = 0; if (px) for (let i = 3; i < px.length; i += 4) if (px[i] > 0) ink++;
+        r.ink = ink;
+        const m = mm.getBoundingClientRect(), sd = v.scrollDOM, lineAt = () => v.state.doc.lineAt(v.lineBlockAtHeight(sd.scrollTop + sd.clientHeight / 2).from).number;
+        const y = Math.min(m.height - 4, Math.max(4, Math.round(m.height * 0.7)));
+        mm.dispatchEvent(new PointerEvent('pointerdown', { clientX: m.left + 30, clientY: m.top + y, button: 0, bubbles: true })); await sleep(400);
+        const sr = sl.getBoundingClientRect();
+        r.click = { mapY: y, centreLine: lineAt() };
+        const t0 = sd.scrollTop;
+        sl.dispatchEvent(new PointerEvent('pointerdown', { clientX: sr.left + 20, clientY: sr.top + 2, button: 0, bubbles: true }));
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: sr.left + 20, clientY: sr.top - 30 })); await sleep(100);
+        window.dispatchEvent(new PointerEvent('pointerup', {})); await sleep(300);
+        const sr2 = sl.getBoundingClientRect();
+        r.drag = { scrolledUp: sd.scrollTop < t0 || t0 === 0, boxMoved: Math.round(sr2.top - sr.top) };
+        r.size = { w: Math.round(m.width), h: Math.round(m.height), lines: v.state.doc.lines };
+        await shot('9e-code-map');
+        v.dispatch({ changes: { from: len0, to: v.state.doc.length } }); await sleep(200);
+        r.restored = v.state.doc.length === len0;
+      }
+      report.codeMap = r;
+    }
     await api.settings.set('preview.enabled', true); await sleep(800);
     report.previewShownAgain = !!document.querySelector('.pane.prev .shiftbar');
     const probe = `${root()}/probe/probe.cpp`;
@@ -1291,7 +1350,7 @@ async function repairCheck(report: Record<string, unknown>) {
     const v = () => getMainView()!;
     const shown = () => [...document.querySelectorAll('.code .rs')].map((r) => `${r.querySelector('.ed')?.textContent} | ${r.querySelector('.src')?.textContent}`);
     const rowOf = (re: RegExp) => [...document.querySelectorAll('.code .rs')].find((r) => re.test(r.querySelector('.src')?.textContent ?? '')) as HTMLElement | undefined;
-    const note = () => document.querySelector('.hdr .rnote')?.textContent ?? '';
+    const note = () => (document.querySelector('.hdr .errbox')?.textContent ?? '').replace(/ ▾$/, '');
     const STRING = 'struct Request { std::string path; int size; }; | clang · did you mean std::string';
     const t0 = Date.now();
     report.shown = await until(() => fixesIn(v().state).length >= 2, 120000);
@@ -1654,6 +1713,10 @@ function arrowsClickable() {
   const mine = (h: SVGPathElement, at: number) => { const q = h.getPointAtLength(Math.max(0, Math.min(h.getTotalLength(), at))); return document.elementFromPoint((o?.left ?? 0) + q.x, (o?.top ?? 0) + q.y) === h; };
   const missed = hits.filter((h) => !mine(h, h.getTotalLength() - 3) && !mine(h, 3));
   return { arrows: hits.length, clickable: hits.length - missed.length, missed };
+}
+
+function barsOf(sel: string) {
+  return ([...document.querySelectorAll(sel)] as HTMLElement[]).slice(0, 3).map((e) => ({ down: e.scrollHeight > e.clientHeight + 1 ? e.offsetWidth - e.clientWidth > 0 : null, side: e.scrollWidth > e.clientWidth + 1 ? e.offsetHeight - e.clientHeight > 0 : null }));
 }
 
 function trackStats() {
