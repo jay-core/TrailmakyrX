@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { SettingJob, ChangeJob, JobStart } from '../shared/ipc';
+import type { SfxEvent } from '../shared/skyflowx-contracts';
 
 const invoke = (ch: string, ...a: unknown[]) => ipcRenderer.invoke(ch, ...a);
 const on = (ch: string, cb: (...a: any[]) => void) => {
@@ -105,6 +106,11 @@ const api = {
     zoom: (f: number) => webFrame.setZoomFactor(Math.min(2, Math.max(0.75, f || 1))),
   },
   menu: { onCommand: (cb: (id: string) => void) => on('menu:command', cb) },
+  sfx: {
+    init: (root: string) => invoke('sfx:init', root) as Promise<void>,
+    off: () => invoke('sfx:off') as Promise<void>,
+    onEvent: (cb: (e: SfxEvent) => void) => on('sfx:event', cb),
+  },
   smoke: {
     capture: (name: string) => invoke('smoke:capture', name),
     done: (report: unknown) => invoke('smoke:done', report),

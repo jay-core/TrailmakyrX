@@ -60,7 +60,7 @@ export function moveOldData(appDataFallback: string, exists: (p: string) => bool
   try { rename(from, to); return true; } catch { return false; }
 }
 
-export const DATA_SUBDIRS =['themes', 'state', 'state/buffers', 'state/chromium', 'notes', 'logs'];
+export const DATA_SUBDIRS =['themes', 'state', 'state/buffers', 'state/chromium', 'notes', 'logs', 'skyflowx'];
 
 export function ensureLayout(dir: string): void {
   for (const sub of DATA_SUBDIRS) fs.mkdirSync(path.join(dir, sub), { recursive: true });

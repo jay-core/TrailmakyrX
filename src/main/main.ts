@@ -14,6 +14,7 @@ import { WATCH_IGNORE as IGNORE, WATCH_SKIP as UNWATCHED } from '../shared/skips
 import { searchFolder, cancelSearch } from './search';
 import { LspClient, findClangd, inbuiltClangd, systemClangd, headerCommand, writeSettingDb, otherCompileDbs, findCompileCommands } from './lsp';
 import { readCompileDb, type CompileEntry } from './compiledb';
+import { WardynLink, skyflowxCommand } from './skyflowx/link';
 import { buildTargets } from './targets';
 import { resolvePacksDir, listPacks, readPacks, installRelease, removePack, packExe, PackKind, PackManifest, Release } from './packs';
 import { releasesFor, stepsFor, KIND_INFO, serverFor, Lang } from './langpacks';
@@ -407,7 +408,11 @@ ipcMain.handle('repair:check', (e, file: string, uri: string, text: string, deta
 
 const KEPT = path.join(STATE, 'flow-kept');
 const sha1 = (s: string) => createHash('sha1').update(s).digest('hex');
-const keptFile = (root: string, key: string) => path.join(KEPT, sha1(root).slice(0, 12), `${sha1(key).slice(0, 16)}.json`);
+const projectKey = (root: string) => sha1(root).slice(0, 12);
+const keptFile = (root: string, key: string) => path.join(KEPT, projectKey(root), `${sha1(key).slice(0, 16)}.json`);
+const wardyn = new WardynLink({ resolve: () => skyflowxCommand(TOOLS), emit: (e) => send('sfx:event', e), log: (line) => log(`skyflowx: ${line}`) });
+ipcMain.handle('sfx:init', (_e, root: string) => wardyn.init(root, path.join(data.dir, 'skyflowx', projectKey(root)), root === lspRoot ? lsp.ccDir : null));
+ipcMain.handle('sfx:off', () => wardyn.off());
 ipcMain.handle('flow:fingerprint', async (_e, root: string) => {
   if (!root || root !== lspRoot || !lspClangd) return '';
   const h = createHash('sha1').update(`${app.getVersion()}\n${lspClangd}\n${await clangdVersion(lspClangd)}\n${lsp.ccDir ?? ''}\n`);
@@ -639,6 +644,6 @@ app.whenReady().then(() => {
   buildMenu(); createWindow();
 });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { lsp.stop(); for (const c of langServers.values()) c.stop(); });
+app.on('will-quit', () => { lsp.stop(); void wardyn.stop(); for (const c of langServers.values()) c.stop(); });
 const smokeLimit = scenario === 'probe' ? 180 : scenario === 'large' ? 15 : 5;
 if (smoke) setTimeout(() => { log(`smoke: timed out after ${smokeLimit} minutes`); app.exit(2); }, smokeLimit * 60_000).unref();

@@ -35,6 +35,13 @@ function addTrailmakyrX(res) {
   for (const f of ['LICENSE', 'THIRD_PARTY.md']) fs.copyFileSync(path.join(root, f), path.join(appDir, f));
   step('adding the inbuilt clangd');
   fs.cpSync(path.join(root, 'tools', 'clangd'), path.join(res, 'tools', 'clangd'), { recursive: true, verbatimSymlinks: true });
+  const sfxDir = process.env.SKYFLOWX_DIR;
+  if (!sfxDir) { step('no Wardyn engine: set SKYFLOWX_DIR to the skyflowx workspace to build it in; without it the Wardyn button says "engine missing"'); return; }
+  step('building and adding the Wardyn engine (skyflowx)');
+  run('cargo', ['build', '--release', '--offline', '-p', 'skyflowx'], { cwd: sfxDir });
+  const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--offline'], { cwd: sfxDir, encoding: 'utf8' }));
+  fs.mkdirSync(path.join(res, 'tools', 'skyflowx'), { recursive: true });
+  fs.copyFileSync(path.join(meta.target_directory, 'release', exe('skyflowx')), path.join(res, 'tools', 'skyflowx', exe('skyflowx')));
 }
 
 function readme(system, firstLaunch) {

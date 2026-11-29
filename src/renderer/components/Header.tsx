@@ -9,6 +9,7 @@ import { saver } from '../lib/power';
 import { langStatus } from '../lib/langlsp';
 import { repairNote } from '../lib/repair';
 import { hwheel } from '../lib/hwheel';
+import WardynButton from './WardynButton';
 
 const shortStatus = (s?: string) => (!s ? '' : s === 'starting' ? t('starting…') : s.endsWith(' ready') ? s : t('no language engine'));
 const toneOf = (s: string) => (/ready$/.test(s) ? 'ok' : /starting|index|…/.test(s) ? 'load' : 'bad');
@@ -90,6 +91,7 @@ export default function Header() {
         <Show when={page() === 'editor' && files.active}><span>{cursorPos().line}:{cursorPos().col}</span></Show>
         <Show when={page() === 'editor' && serverLang(files.active)} fallback={<Show when={clangdText()}><span class={`sbox ${indexing() ? 'load' : lspState() === 'ready' ? 'ok' : lspState() === 'starting' ? 'load' : 'bad'}`} title={indexing() ?? undefined}>{clangdText()}</span></Show>}><span class={`sbox ${toneOf(shortStatus(langStatus()[serverLang(files.active)!]))}`} title={langStatus()[serverLang(files.active)!] ?? ''}>{shortStatus(langStatus()[serverLang(files.active)!])}</span></Show>
       </div>
+      <Show when={root()}><i class="wdy-div" /><WardynButton /></Show>
       <div class="wctl">
         <button title={t('Minimise')} aria-label={t('Minimise')} onClick={() => api.win.minimize()}><svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg></button>
         <button title={t('Maximise')} aria-label={t('Maximise')} onClick={() => api.win.maximize()}><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" /></svg></button>
